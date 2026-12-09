@@ -42,6 +42,24 @@
     <li>
         <a href="refs.php">References</a>
     </li>
+
+    <li>
+        <a href="API/internal/index.html">LAME internals reference</a> - the
+        generated documentation of the internal structures and functions, for
+        working on the encoder itself. Not an API: nothing in it is stable,
+        and anything there may change between releases. For writing a program
+        against LAME, use the <a href="API/public/index.html">libmp3lame API
+        reference</a> instead.
+    </li>
+
+    <li>
+        <a href="API/internal/arch-overview.html">Architecture diagram</a> -
+        the programs, the library and the path of one frame. Diagrams of
+        the <a href="API/internal/arch-psymodel.html">psychoacoustic
+        model</a>, of <a href="API/internal/arch-quantize.html">quantization
+        and bitrate control</a> and of <a href="API/public/arch-api.html">the
+        order of the API calls</a> show the parts in more detail.
+    </li>
 </ul>
 
 <h3>LAME internal features :</h3>

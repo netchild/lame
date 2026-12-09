@@ -32,6 +32,11 @@
     shaping code
 </h3>
 
+<p>
+    The <a href="API/internal/arch-quantize.html">diagram of quantization and
+    bitrate control</a> shows the loops of each mode in the current source.
+</p>
+
 <p>Suggested usage:</p>
 
 <blockquote class="code">lame --abr 128 input.wav output.mp3</blockquote>

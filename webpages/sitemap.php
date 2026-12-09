@@ -41,6 +41,17 @@ src="images/jedit.png" height="40px" width="120px" border="0" alt="Made with jEd
                         <a href="contact.php">Contact</a> - Preferred ways to contact
                         the developers.
                     </li>
+
+                    <li>
+                        <a href="API/public/index.html">libmp3lame API reference</a>
+                        - The public library interface, for programs that use LAME.
+                    </li>
+
+                    <li>
+                        <a href="API/internal/index.html">LAME internals reference</a>
+                        - The generated documentation of LAME's own internals, for
+                        working on the encoder. Not an API and not stable.
+                    </li>
                 </ul>
             </li>
 

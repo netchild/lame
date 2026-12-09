@@ -176,7 +176,23 @@
     </tbody>
 </table>
 
+<h3>Documentation for developers</h3>
 
+<ul>
+    <li>
+        <a href="API/public/index.html">libmp3lame API reference</a> - the
+        public encoding and decoding interface, function by function. This is
+        the documentation to use when writing a program against LAME.
+    </li>
+
+    <li>
+        <a href="API/internal/index.html">LAME internals reference</a> - the
+        generated documentation of LAME's own internal structures and
+        functions, for working on the encoder itself. It is
+        <strong>not an API</strong>: nothing in it is stable, and anything
+        there may change or disappear between releases without notice.
+    </li>
+</ul>
 
 </div>
 <?php include("footer.html") ?>

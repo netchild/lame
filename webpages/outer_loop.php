@@ -27,6 +27,11 @@
 </div>
 
 <p>
+    The <a href="API/internal/arch-quantize.html">diagram of quantization and
+    bitrate control</a> shows these loops in the current source.
+</p>
+
+<p>
     Based on <cite>Bosi et al. "ISO/IEC MPEG-2 AAC", J. Audio Eng. Soc. 45 (1997)
     p 789-814</cite>.
 </p>

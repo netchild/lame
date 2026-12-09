@@ -27,6 +27,11 @@
 </div>
 
 <p>
+    The <a href="API/internal/arch-psymodel.html">diagram of the psychoacoustic
+    model</a> shows its steps in the current source.
+</p>
+
+<p>
     GPSYCHO is an open source psycho-acoustic and noise shaping model for ISO
     based MP3 encoders. GPSYCHO fixes some substantial bugs in the ISO demonstration
     source psycho-acoustic model (ISO psy-model). In addition, GPSYCHO adds mid/side

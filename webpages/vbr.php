@@ -26,6 +26,11 @@
     <h1>GPSYCHO - Variable Bit Rate</h1>
 </div>
 
+<p>
+    The <a href="API/internal/arch-quantize.html">diagram of quantization and
+    bitrate control</a> shows the loops of each mode in the current source.
+</p>
+
 <p>Suggested usage:</p>
 
 <blockquote class="code">lame -v -V 2 -b 128 input.wav output.mp3</blockquote>

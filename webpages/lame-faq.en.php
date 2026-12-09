@@ -203,7 +203,7 @@
 
             <p>
                 Calm down, please. Some of the machines that is installed the VIA or Cyrix CPU may have this
-                trouble. Try to use '--noasm' option.
+                trouble. Try to use '--vector none' option.
             </p>
 
             <p>

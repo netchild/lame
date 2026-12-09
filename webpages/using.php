@@ -67,6 +67,11 @@
 		href="https://svn.code.sf.net/p/lame/svn/trunk/lame/doc/html/index.html">Program
 		documentation (in SVN)</a>
 	</li>
+
+	<li>
+		<a href="API/public/index.html">Programming with libmp3lame</a> - the
+		API reference for using LAME as a library from your own code.
+	</li>
 </ul>
 
 </div>
