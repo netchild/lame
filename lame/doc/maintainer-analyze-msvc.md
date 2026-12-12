@@ -42,7 +42,7 @@ Win32). `-Property` passes MSBuild properties to it, as one string such as
 The script reads the analyzer's warnings (C6000 to C6999 and C28000 to C28999)
 from the build logs. It counts a finding once, even when several projects
 compile its file. A finding in code that the tree does not own (the Windows
-SDK, GTK, the DirectShow base classes, TinyXML in `ACM/tinyxml`) is counted
+SDK, GTK, libsoxr, the DirectShow base classes, TinyXML in `ACM/tinyxml`) is counted
 apart and not compared.
 
 The script stops with exit status 2, and reports no result, when

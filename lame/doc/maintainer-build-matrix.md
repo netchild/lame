@@ -31,6 +31,7 @@ often.
 | `nodecoder`  | `--enable-dynamic-frontends --disable-decoder`    | mpg123 decoder off                   |
 | `nodecstrict`| `--enable-dynamic-frontends --disable-decoder --enable-maintainer-mode` | decoder off *and* warnings are errors |
 | `sndfile`    | `--enable-dynamic-frontends --with-fileio=sndfile`| file I/O via libsndfile              |
+| `nosoxr`     | `--enable-dynamic-frontends --disable-soxr`       | libsoxr off: no resampling           |
 | `noanalyzer` | `--enable-dynamic-frontends --disable-analyzer-hooks` | analyzer hooks off (NOANALYSIS)  |
 | `static`     | `--disable-shared --enable-static`                | static-only, no dynamic frontends    |
 | `libonly`    | `--disable-frontend`                              | library only, no frontends           |
@@ -132,6 +133,9 @@ the driver contains only real failures:
 - every cell that does not disable the decoder needs **libmpg123**. All cells
   except `nodecoder` and `nodecstrict` enable the decoder, and `configure`
   fails if the library is missing.
+- every cell except `nosoxr` needs **libsoxr &ge; 0.1.3**. `configure` fails
+  without it unless `--disable-soxr` is given, so without libsoxr only the
+  `nosoxr` cell is generated.
 - the `nodecstrict` cell needs **the automake version that generated the
   tree**. This is a tool, not a library. `--enable-maintainer-mode` enables the
   Autotools rebuild rules. These rules call the tools with the version suffix
@@ -162,8 +166,8 @@ them the cell fails to configure.
 
 ```
 pwsh maintainer/gen-build-matrix.ps1 [-Dir DIR] [-SrcDir DIR] `
-     [-VsPath DIR] [-Mpg123Dir DIR] [-LibsndfileDir DIR] [-GtkDir DIR] `
-     [-DShowBaseClassesDir DIR] [-Config LIST] [-Arch LIST]
+     [-VsPath DIR] [-Mpg123Dir DIR] [-LibsndfileDir DIR] [-SoxrDir DIR] `
+     [-GtkDir DIR] [-DShowBaseClassesDir DIR] [-Config LIST] [-Arch LIST]
 pwsh DIR\build-all.ps1
 ```
 
@@ -174,6 +178,7 @@ pwsh DIR\build-all.ps1
 | `-VsPath`     | Visual Studio install to use (overrides autodetection)            |
 | `-Mpg123Dir`  | mpg123 folder with one subfolder per platform (`Win32`, `x64`), each with `mpg123.h` and `libmpg123-0.def`; enables the decoder-on cells |
 | `-LibsndfileDir` | libsndfile folder with one subfolder per platform (`Win32`, `x64`), each with `lib\sndfile.lib`; enables the libsndfile cells |
+| `-SoxrDir`    | libsoxr folder with one subfolder per platform (`Win32`, `x64`), each with `include\soxr.h`, `lib\soxr.lib` and `lib\soxrd.lib`; default `vc_solution\soxr` |
 | `-GtkDir`     | GTK 4 install prefix with `lib\gtk-4.lib`; enables the mp3x cell  |
 | `-DShowBaseClassesDir` | DirectShow base class sources (`streams.h`); enables the DirectShow filter cell |
 | `-Config`     | MSBuild configurations (default `Release,Debug`)                  |
@@ -221,6 +226,14 @@ The generator looks for the optional libraries under `vc_solution`, where
 `setup-windows-deps.ps1` puts them, or in the directory that `-Mpg123Dir`,
 `-LibsndfileDir`, `-GtkDir` or `-DShowBaseClassesDir` names. A library that is
 missing only removes its cells, so the matrix runs with what is installed.
+
+libsoxr is not optional: both builds link it by default. So every cell needs
+the libsoxr of its platform, except two cells that build without it: one nmake
+cell (`SOXR=NO`) and one MSBuild cell of the base configuration
+(`/p:HaveSoxr=false`). The generator looks for libsoxr in `vc_solution\soxr`,
+where `build-soxr.ps1` puts it, or in the directory that `-SoxrDir` names. A
+cell whose platform has no libsoxr is skipped, and `matrix-info.txt` lists it
+with the file that is missing.
 
 The solution contains the `mp3x` analyzer project, but does not select it,
 because it needs a GTK build that LAME does not ship. When GTK is present, the

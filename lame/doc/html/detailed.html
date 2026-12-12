@@ -1733,15 +1733,22 @@
         where n = 8, 11.025, 12, 16, 22.05, 24, 32, 44.1, 48
     </p>
     <p>
-        Output sampling frequency.  Resample the input if necessary.  
+        Output sampling frequency.  Resample the input if necessary.
     </p>
     <p>
-        If not specified, LAME may sometimes resample automatically 
+        If not specified, LAME may sometimes resample automatically
         when faced with extreme compression conditions (like encoding
         a 44.1 kHz input file at 32 kbps).  To disable this automatic
         resampling, you have to use --resample to set the output sample rate
         equal to the input sample rate.  In that case, LAME will not
         perform any extra computations.
+    </p>
+    <p>
+        LAME resamples with libsoxr.  A LAME built without libsoxr does not
+        resample.  It stops with an error if n is not the sampling frequency
+        of the input.  Without --resample, it keeps the sampling frequency of
+        the input, and stops with an error if that is not one of the
+        frequencies above.
     </p>
     <p class="settingtitle">
         <a name="s"><span class="hilight">-s  n</span></a> Sampling frequency in kHz
@@ -1755,7 +1762,8 @@
     </p>
     <p>
         LAME will automatically resample the input file to one of the
-        supported MP3 sample rates if necessary.
+        supported MP3 sample rates if necessary.  A LAME built without
+        libsoxr cannot do this; see <a href="#resample">--resample</a>.
     </p>
     <p class="settingtitle">
         <a name="scale"><span class="hilight">--scale arg</span></a>

@@ -11,12 +11,14 @@
       { "id": "encode-path", "label": "Encoding one frame", "focus": ["api", "fill", "psy", "mdct", "quant", "bits"], "note": "PCM in through lame.h, through the model and the filterbank, quantized, packed into MP3 frames." },
       { "id": "clients", "label": "Programs using the library", "focus": ["cli", "mp3x", "win", "api"], "note": "Every program in the tree reaches the encoder through the public API in lame.h." },
       { "id": "decoding", "label": "Decoding via libmpg123", "focus": ["mpg123", "cli", "mp3x", "bits"], "note": "MP3 input, the analyzer and the optional decode-on-the-fly ReplayGain all use libmpg123." },
-      { "id": "vector", "label": "Vector dispatch", "focus": ["quant", "simd"], "note": "One availability test and one runtime switch per CPU feature pick the kernels." }
+      { "id": "vector", "label": "Vector dispatch", "focus": ["quant", "simd"], "note": "One availability test and one runtime switch per CPU feature pick the kernels." },
+      { "id": "resampling", "label": "Resampling via libsoxr", "focus": ["soxr", "cli", "fill"], "note": "The library resamples up to the bound lame.h states; lame resamples itself above 2 x up. Without libsoxr LAME does not resample." }
     ]
   },
   "components": [
     { "id": "sndfile", "type": "external", "label": "libsndfile", "sublabel": "optional input", "pos": [40, 30], "size": [150, 60] },
     { "id": "mpg123", "type": "external", "label": "libmpg123", "sublabel": "MP3 decoding", "pos": [260, 30], "size": [150, 60] },
+    { "id": "soxr", "type": "external", "label": "libsoxr", "sublabel": "resampling", "pos": [490, 30], "size": [150, 60] },
     { "id": "cli", "type": "frontend", "label": "lame", "sublabel": "CLI, mp3rtp", "pos": [40, 170], "size": [150, 64], "sources": [{ "path": "lame/frontend/lame_main.c" }, { "path": "lame/frontend/get_audio.c" }] },
     { "id": "mp3x", "type": "frontend", "label": "mp3x", "sublabel": "GTK4 frame analyzer", "pos": [40, 310], "size": [150, 64], "sources": [{ "path": "lame/frontend/mp3x_ui.c" }] },
     { "id": "win", "type": "frontend", "label": "Windows clients", "sublabel": "Blade DLL, ACM, DShow", "pos": [40, 450], "size": [150, 64], "sources": [{ "path": "lame/Dll/BladeMP3EncDLL.c" }, { "path": "lame/ACM/ACMStream.cpp" }, { "path": "lame/dshow/Encoder.cpp" }] },
@@ -37,6 +39,7 @@
     { "id": "win-api", "from": "win", "to": "api" },
     { "id": "cli-sndfile", "from": "cli", "to": "sndfile", "label": "WAV/AIFF", "variant": "dashed" },
     { "id": "cli-mpg123", "from": "cli", "to": "mpg123", "label": "MP3 input" },
+    { "id": "cli-soxr", "from": "cli", "to": "soxr", "label": "above 2 x up", "variant": "dashed", "fromSide": "right", "toSide": "left", "via": [[440, 202], [440, 60]] },
     { "id": "api-fill", "from": "api", "to": "fill", "label": "samples", "variant": "emphasis" },
     { "id": "fill-psy", "from": "fill", "to": "psy" },
     { "id": "fill-mdct", "from": "fill", "to": "mdct" },
@@ -44,7 +47,8 @@
     { "id": "mdct-quant", "from": "mdct", "to": "quant", "label": "spectrum" },
     { "id": "quant-simd", "from": "quant", "to": "simd", "label": "dispatch", "variant": "dashed", "labelAt": [1005, 452] },
     { "id": "quant-bits", "from": "quant", "to": "bits", "variant": "emphasis" },
-    { "id": "bits-mpg123", "from": "bits", "to": "mpg123", "label": "decode on the fly", "variant": "dashed" },
+    { "id": "bits-mpg123", "from": "bits", "to": "mpg123", "label": "decode on the fly", "variant": "dashed", "fromSide": "top", "toSide": "top", "via": [[1225, 14], [335, 14]], "labelAt": [1225, 200] },
+    { "id": "fill-soxr", "from": "fill", "to": "soxr", "label": "resample", "variant": "dashed" },
     { "id": "bits-api", "from": "bits", "to": "api", "label": "MP3 frames", "fromSide": "bottom", "toSide": "bottom", "via": [[1225, 640], [335, 640]] }
   ],
   "cards": [

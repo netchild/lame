@@ -41,6 +41,9 @@ On unix systems, they are set via ./configure.
 
 #define HAVE_MPG123   compile in MPEG *decoding* with libmpg123
                       (you need libmpg123 1.26.0 or newer)
+#define HAVE_SOXR     resample with libsoxr (you need libsoxr
+                      0.1.3 or newer).  Without it LAME does not
+                      resample.
 #define NOANALYSIS    do not compile in hooks used by the 
                       MP3 frame analyzer.
 
@@ -62,6 +65,13 @@ For a complete list of options, try "./configure --help"
 Some of the more useful options:
 
   --disable-decoder           Build without the MPEG decoder (libmpg123)
+
+  --disable-soxr              Build without libsoxr.  LAME then does not
+                              resample: it encodes at the sample rate of
+                              the input, which has to be an MP3 sample
+                              rate.  Without this option, configure stops
+                              if pkg-config does not find libsoxr 0.1.3 or
+                              newer.
 
   --enable-mp3x               Build the mp3 frame analyzer, 'mp3x'
                               (needs GTK 4.10 or newer and the decoder)
@@ -155,6 +165,12 @@ Building the software on Windows with MSVC:
 There are Visual Studio solutions in vc_solution (see
 vc_solution/README.vs.txt) and a Makefile.MSVC included with the
 project.  For production use, be sure to build a "Release" configuration.
+
+Both link libsoxr statically, so it has to be built first:
+maintainer/build-soxr.ps1 builds it from the libsoxr source and puts it
+where both look for it; see vc_solution/README.vs.txt.  To build without
+resampling, pass SOXR=NO to Makefile.MSVC, or set HaveSoxr to false in
+the solution.
 
 The GTK frame analyzer mp3x is built from the Visual Studio solution in
 vc_solution, which needs GTK 4; see vc_solution/README.vs.txt. Makefile.MSVC

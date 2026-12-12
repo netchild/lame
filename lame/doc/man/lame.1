@@ -52,6 +52,8 @@ Otherwise it will be determined from the header of the input file.
 
 LAME will automatically resample the input file to one of the supported
 MP3 samplerates if necessary.
+A LAME built without libsoxr cannot do this; see
+.BR \-\-resample .
 .TP
 .BI \-\-bitwidth " n"
 Input bit width per sample.
@@ -932,6 +934,16 @@ Select output sampling frequency (only supported for encoding).
 .br
 If not specified,
 LAME will automatically resample the input when using high compression ratios.
+.br
+LAME resamples with libsoxr.
+A LAME built without libsoxr does not resample.
+It stops with an error if
+.I sfreq
+is not the sampling frequency of the input.
+Without
+.BR \-\-resample ,
+it keeps the sampling frequency of the input,
+and stops with an error if that is not one of the frequencies above.
 
 .PP
 ID3 tag options:

@@ -43,11 +43,6 @@
     resolution before implementing this. 
 
 
--   LAME has a 31 point FIR filter used for resampling, which
-    can also be used as a lowpass.  When resampling is done, 
-    use that filter to also lowpass instead of the polyphase filter.
-
-
 -   Even when resampling is not needed, should we use an FIR filter
     for the lowpass?  If it is not too much slower, yes.  If it
     is slower, then it should be an option since it will produce

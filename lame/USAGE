@@ -1415,6 +1415,12 @@ sample
     input sample rate. In that case, LAME will not perform any extra
     computations.
 
+    LAME resamples with libsoxr. A LAME built without libsoxr does not
+    resample. It stops with an error if n is not the sampling frequency
+    of the input. Without --resample, it keeps the sampling frequency of
+    the input, and stops with an error if that is not one of the
+    frequencies above.
+
 -s n Sampling frequency in kHz
 
     where n = sampling rate in kHz.
@@ -1423,7 +1429,8 @@ sample
     from the header information in the input file.
 
     LAME will automatically resample the input file to one of the
-    supported MP3 sample rates if necessary.
+    supported MP3 sample rates if necessary. A LAME built without
+    libsoxr cannot do this; see --resample.
 
 --scale arg --scale-l arg --scale-r arg Scale the amplitude of the input
 file

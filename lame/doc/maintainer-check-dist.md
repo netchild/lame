@@ -19,8 +19,8 @@ A POSIX shell cannot run the native Windows build. Use
 purpose: most checks apply to only one of them.
 
 The tarball does not carry the optional libraries of the Windows build.
-`check-dist.ps1` takes them with `-Mpg123Dir`, `-LibsndfileDir`, `-GtkDir` and
-`-DShowBaseClassesDir`, and the MSBuild platforms with `-Arch`, and passes these
+`check-dist.ps1` takes them with `-Mpg123Dir`, `-LibsndfileDir`, `-SoxrDir`,
+`-GtkDir` and `-DShowBaseClassesDir`, and the MSBuild platforms with `-Arch`, and passes these
 options to the matrix (@ref maintainer_build_matrix). Without them, a cell that
 needs a library reports SKIP.
 
@@ -105,6 +105,7 @@ summary, not only the exit status.**
 | CMocka (via `pkg-config`) | every `unit-tests[cell]` reports SKIP. In this case the cells are *not* configured with `--enable-unit-tests`, because `configure` fails when the option is given and the library is missing. |
 | `libmpg123` | the harness does not generate the cells with the decoder. These cells cover most of the code, so this is the largest single loss. |
 | `libsndfile` | the `sndfile` cell is not generated |
+| `libsoxr` | only the `nosoxr` cell is generated: every other cell needs it |
 | the automake version that generated the tree | the `nodecstrict` cell is not generated, so no check here treats warnings as errors. This cell enables maintainer mode, which runs the tools with the version suffix that the generated Makefiles name (@ref maintainer_build_matrix) |
 | `doxygen` | the `doxygen` check reports SKIP |
 | `groff` | the `manpage` check reports SKIP |

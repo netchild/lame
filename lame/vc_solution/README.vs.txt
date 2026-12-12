@@ -72,6 +72,38 @@ compilation. These can be configured using .props files or the Property Manager
 window of Visual Studio (View > Other Windows > Property Manager). The props
 files have a "User Macros" page where the variable values can be changed.
 
+### libsoxr
+
+LAME resamples with the libsoxr library. Both solutions link it statically, so
+no program or DLL built here needs a libsoxr DLL at run time. libsoxr does not
+publish builds for Windows; build it from its source release
+(soxr-0.1.3-Source.tar.xz):
+https://sourceforge.net/projects/soxr/files/
+
+Unpack the archive into any folder. Then run, from the "lame" folder:
+
+    powershell -ExecutionPolicy Bypass -File maintainer\build-soxr.ps1 -Source <folder>
+
+The script uses the CMake and Ninja that Visual Studio installs. It builds
+libsoxr for Win32 and x64, in Release and Debug, runs libsoxr's own tests and
+puts the result into the "vc_solution\soxr\Win32\" and "vc_solution\soxr\x64\"
+folders. It downloads nothing.
+
+Open the file "lame/vc_solution/vs_libsoxr_config.props" to change the
+following two user macro parameters:
+
+- The value of `HaveSoxr` is true by default. When set to false, LAME is built
+  without libsoxr and does not resample: it encodes at the sample rate of the
+  input, which then has to be an MP3 sample rate. When it is true and libsoxr
+  is not found, the build stops and says so.
+- `SoxrPath` specifies the folder that holds `include\soxr.h`, `lib\soxr.lib`
+  (Release) and `lib\soxrd.lib` (Debug). The default value is
+  `.\soxr\$(Platform)`. Do not end it with a backslash: the paths built from it
+  supply their own separator, so that the value can be quoted against spaces.
+
+Makefile.MSVC uses the 32-bit build in "vc_solution\soxr\Win32" by default.
+`SOXR_DIR=<folder>` names another one, and `SOXR=NO` builds without libsoxr.
+
 ### libsndfile
 
 LAME can be compiled with the libsndfile library for audio input. The Windows

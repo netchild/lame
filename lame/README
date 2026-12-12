@@ -33,7 +33,8 @@ There is HTML documentation and a man page in the doc directory.
 
 ============================================================================
 
-LAME depends upon mpg123 for some features.
+LAME depends upon mpg123 for some features, and upon libsoxr for
+resampling.
 
 Copyrights (c) 1999-2011 by The LAME Project
 Copyrights (c) 1999,2000,2001 by Mark Taylor

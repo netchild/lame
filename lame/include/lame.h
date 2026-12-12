@@ -292,8 +292,16 @@ float CDECL lame_get_scale_right(const lame_global_flags *);
   MPEG1    32, 44.1,   48
   MPEG2    16, 22.05,  24
   MPEG2.5   8, 11.025, 12
-  lame_init_params() fails if the output sample rate is more than 128 times
-  the input sample rate. This also applies when LAME chooses the rate.
+  LAME resamples with libsoxr. With it, lame_init_params() accepts any lower
+  output sample rate, and a higher one up to 2 times the input sample rate.
+  Above 2 times, it fails where the last frames could need more than the
+  buffer that lame_encode_flush() asks for; a lower bitrate may then pass.
+  It fails for every higher output sample rate when the input sample rate is
+  below 4000 Hz.
+  A LAME built without libsoxr does not resample. Where LAME chooses, it
+  keeps the input sample rate, and lame_init_params() fails if that is not
+  one of the rates above. It also fails if another output sample rate is set.
+  These limits also apply when LAME chooses the rate.
   The decoder does not use it.
 */
 int CDECL lame_set_out_samplerate(lame_global_flags *, int);
