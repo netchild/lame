@@ -940,40 +940,76 @@ test_maximum_number_of_samples(void **state)
 }
 
 /**
- * @brief Checks that lame_init_params() rejects an output sample rate more
- *        than 128 times the input sample rate.
+ * @brief Checks which upsampling settings lame_init_params() accepts.
  *
- * It accepts an output sample rate of exactly 128 times the input sample
- * rate. The test covers both sources of the output sample rate. The caller
- * can set it, or LAME can choose it. For a very low input sample rate, LAME
- * chooses its lowest rate, 8 kHz.
+ * With libsoxr, LAME accepts upsampling by up to 2 at every bitrate. Above 2,
+ * it accepts a setting only if the last frames that lame_encode_flush()
+ * returns fit the 7200 bytes that lame.h asks for. So the bitrate decides:
+ * 4 kHz to 48 kHz passes at 96 kbps and fails at 112 kbps. For VBR, the
+ * maximum bitrate decides. Input below 4 kHz is never upsampled. The test
+ * covers both sources of the output sample rate: the caller can set it, or
+ * LAME can choose it. For a very low input sample rate, LAME chooses its
+ * lowest rate, 8 kHz.
+ *
+ * Without libsoxr, LAME does not resample, so it rejects every case.
  *
  * @param state cmocka fixture state (unused).
  */
 static void
-test_upsampling_ratio_limit(void **state)
+test_upsampling_limit(void **state)
 {
+#ifdef HAVE_SOXR
+    static const char REFUSAL_NAMES[] = "Resample the input first";
+#else
+    static const char REFUSAL_NAMES[] = "without libsoxr";
+#endif
     static const struct {
-        int     in, out, accepted;
+        int     in, out;
+        int     vbr;            /* 0: CBR at kbps; 1: VBR with kbps as maximum */
+        int     kbps;           /* 0: LAME's default */
+        int     accepted;       /* with libsoxr */
     } cases[] = {
-        { 250, 32000, 1 },      /* 128 times */
-        { 249, 32000, 0 },      /* just over */
-        { 1, 44100, 0 },
-        { 100, 0, 1 },          /* picked: 8000 Hz, 80 times */
-        { 50, 0, 0 },           /* picked: 8000 Hz, 160 times */
-        { 8000, 48000, 1 },
+        { 22050, 44100, 0, 320, 1 },    /* 2 times */
+        { 24000, 48000, 0, 320, 1 },
+        { 16000, 32000, 1, 0, 1 },
+        { 4000, 8000, 0, 160, 1 },
+        { 8000, 44100, 0, 160, 1 },
+        { 8000, 44100, 0, 192, 0 },
+        { 4000, 48000, 0, 96, 1 },      /* 12 times */
+        { 4000, 48000, 0, 112, 0 },
+        { 4000, 48000, 1, 96, 1 },
+        { 4000, 48000, 1, 0, 0 },       /* the default maximum, 320 kbps */
+        { 3999, 8000, 0, 32, 0 },       /* below 4 kHz */
+        { 4000, 0, 0, 0, 1 },           /* picked: 8000 Hz */
+        { 100, 0, 0, 0, 0 },            /* picked: 8000 Hz, from below 4 kHz */
     };
     size_t  c;
     (void) state;
     for (c = 0; c < sizeof cases / sizeof cases[0]; ++c) {
         lame_t  gf = lame_init();
-        int     r;
+        int     r, accepted = cases[c].accepted;
+#ifndef HAVE_SOXR
+        accepted = 0;
+#endif
         assert_non_null(gf);
+        assert_int_equal(lame_set_errorf(gf, report_capture), 0);
+        report_reset();
         assert_int_equal(lame_set_in_samplerate(gf, cases[c].in), 0);
         assert_int_equal(lame_set_out_samplerate(gf, cases[c].out), 0);
+        if (cases[c].vbr) {
+            assert_int_equal(lame_set_VBR(gf, vbr_mtrh), 0);
+            if (cases[c].kbps)
+                assert_int_equal(lame_set_VBR_max_bitrate_kbps(gf, cases[c].kbps), 0);
+        }
+        else if (cases[c].kbps)
+            assert_int_equal(lame_set_brate(gf, cases[c].kbps), 0);
         r = lame_init_params(gf);
-        if ((r >= 0) != cases[c].accepted)
-            fail_msg("%d Hz to %d Hz: lame_init_params() answered %d", cases[c].in, cases[c].out, r);
+        if ((r >= 0) != accepted)
+            fail_msg("%d Hz to %d Hz, %s %d kbps: lame_init_params() returned %d", cases[c].in,
+                     cases[c].out, cases[c].vbr ? "VBR" : "CBR", cases[c].kbps, r);
+        if (r < 0 && strstr(report_text, REFUSAL_NAMES) == NULL)
+            fail_msg("%d Hz to %d Hz: the error does not say \"%s\": %s", cases[c].in, cases[c].out,
+                     REFUSAL_NAMES, report_text);
         lame_close(gf);
     }
 }
@@ -1011,6 +1047,7 @@ test_vbr_floor_above_ceiling(void **state)
             lame_t  gf = lame_init();
             int     r;
             assert_non_null(gf);
+            assert_int_equal(lame_set_in_samplerate(gf, cases[c].rate), 0);
             assert_int_equal(lame_set_out_samplerate(gf, cases[c].rate), 0);
             assert_int_equal(lame_set_VBR(gf, modes[m]), 0);
             assert_int_equal(lame_set_VBR_min_bitrate_kbps(gf, cases[c].floor_kbps), 0);
@@ -1232,15 +1269,22 @@ test_scale_setters_refuse_beyond_bound(void **state)
  * The promise: an encode call with that many samples never overflows the
  * buffer size that the caller passed.
  *
- * The test calls the function before every encode call. The data that the
- * encoder keeps changes from call to call:
+ * The data that the encoder keeps changes from call to call:
  * - The first call also returns what lame_init_params() wrote. This is the
  *   ID3v2 tag and the LAME tag frame.
  * - A resampling encoder returns the output of input that it kept back in the
  *   call before.
  *
+ * Each case runs twice. Once the test calls the function before every encode
+ * call, as lame.h asks. Once it calls the function only after
+ * lame_init_params() and uses that result for every encode call, as code
+ * written for LAME before 4.1 may do. For that, a later result must never be
+ * below the first one.
+ *
  * The input is white noise, which needs the most bits. The cases include
- * resampling up to a ratio of 80, free format, and a tag with album art.
+ * free format and a tag with album art. A build with libsoxr adds
+ * resampling: down by 3, up by 2.9 in free format, up by 5.5, and up by 12 at
+ * the highest bitrate LAME accepts for it.
  *
  * @param state cmocka fixture state (unused).
  */
@@ -1249,30 +1293,42 @@ test_maximum_number_of_samples_holds(void **state)
 {
     static const struct {
         int     in, out, kbps, free_format, vbr, tag;
+        size_t  buffer;
     } cases[] = {
-        { 44100, 44100, 320, 0, 0, 0 },
-        { 44100, 44100, 0, 0, 1, 1 },
-        { 8000, 44100, 128, 0, 0, 1 },
-        { 11025, 32000, 640, 1, 0, 0 },
-        { 400, 32000, 32, 0, 0, 0 },
-        { 100, 8000, 64, 0, 0, 1 },
+        { 44100, 44100, 320, 0, 0, 0, 16384 },
+        { 44100, 44100, 0, 0, 1, 1, 16384 },
+        { 32000, 32000, 640, 1, 0, 0, 16384 },
+#ifdef HAVE_SOXR
+        { 48000, 16000, 64, 0, 0, 0, 16384 },
+        { 8000, 44100, 128, 0, 0, 1, 16384 },
+        /* 16384 bytes leave no room beyond what the resampler may owe */
+        { 11025, 32000, 640, 1, 0, 0, 32768 },
+        { 4000, 48000, 96, 0, 0, 0, 16384 },
+#endif
     };
-    static short pcm_l[65536], pcm_r[65536];
-    static unsigned char mp3[16384], art[4096];
+    enum asking { ASKED_BEFORE_EACH_CALL, ASKED_ONCE };
+    static short pcm_l[131072], pcm_r[131072];
+    static unsigned char mp3[32768], art[4096];
+    int const pcm_samples = (int) (sizeof pcm_l / sizeof pcm_l[0]);
     unsigned int s = 1;
-    size_t  c;
+    size_t  run;
     int     i;
     (void) state;
-    for (i = 0; i < 65536; ++i) {
+    for (i = 0; i < pcm_samples; ++i) {
         s = s * 1103515245u + 12345u;
         pcm_l[i] = (short) (s >> 16);
         s = s * 1103515245u + 12345u;
         pcm_r[i] = (short) (s >> 16);
     }
     memcpy(art, "\x89PNG", 4);
-    for (c = 0; c < sizeof cases / sizeof cases[0]; ++c) {
+    /* Each case runs once per way of asking. */
+    for (run = 0; run < 2 * (sizeof cases / sizeof cases[0]); ++run) {
+        size_t const c = run / 2;
+        enum asking const asked = run % 2 == 0 ? ASKED_BEFORE_EACH_CALL : ASKED_ONCE;
         lame_t  gf = lame_init();
-        int     call;
+        size_t const buffer = cases[c].buffer;
+        int     call, n = 0, first = 0;
+        assert_true(buffer <= sizeof mp3);
         assert_non_null(gf);
         assert_int_equal(lame_set_in_samplerate(gf, cases[c].in), 0);
         assert_int_equal(lame_set_out_samplerate(gf, cases[c].out), 0);
@@ -1293,13 +1349,21 @@ test_maximum_number_of_samples_holds(void **state)
         }
         assert_int_equal(lame_init_params(gf), 0);
         for (call = 0; call < 12; ++call) {
-            int const n = lame_get_maximum_number_of_samples(gf, sizeof mp3);
             int     r;
+            if (call == 0 || asked == ASKED_BEFORE_EACH_CALL)
+                n = lame_get_maximum_number_of_samples(gf, buffer);
+            if (call == 0)
+                first = n;
             assert_true(n > 0);
-            r = lame_encode_buffer(gf, pcm_l, pcm_r, n < 65536 ? n : 65536, mp3, sizeof mp3);
+            assert_true(n <= pcm_samples);
+            if (n < first)
+                fail_msg("case %d, call %d: %d samples, below the first result %d", (int) c, call,
+                         n, first);
+            r = lame_encode_buffer(gf, pcm_l, pcm_r, n, mp3, (int) buffer);
             if (r < 0)
-                fail_msg("case %d, call %d: %d samples for %u bytes answered %d", (int) c, call, n,
-                         (unsigned int) sizeof mp3, r);
+                fail_msg("case %d, %s, call %d: %d samples for %u bytes returned %d", (int) c,
+                         asked == ASKED_ONCE ? "asked once" : "asked before each call", call, n,
+                         (unsigned int) buffer, r);
         }
         lame_close(gf);
     }
@@ -1405,7 +1469,7 @@ main(void)
 #endif
         cmocka_unit_test_setup_teardown(test_maximum_number_of_samples, lame_fixture_setup, lame_fixture_teardown),
         cmocka_unit_test(test_maximum_number_of_samples_holds),
-        cmocka_unit_test(test_upsampling_ratio_limit),
+        cmocka_unit_test(test_upsampling_limit),
         cmocka_unit_test(test_vbr_floor_above_ceiling),
         cmocka_unit_test(test_float_setters_refuse_nonfinite),
         cmocka_unit_test(test_scale_setters_refuse_beyond_bound),

@@ -26,14 +26,12 @@
 # include <config.h>
 #endif
 
-#include <float.h>
 #include "lame.h"
 #include "machine.h"
 #include "encoder.h"
 #include "util.h"
 #include "tables.h"
 
-#define PRECOMPUTE
 #if defined(__FreeBSD__) && !defined(__alpha__)
 # include <machine/floatingpoint.h>
 #endif
@@ -166,23 +164,14 @@ free_init_state(lame_internal_flags * const gfc)
 void
 freegfc(lame_internal_flags * const gfc)
 {                       /* bit stream structure */
-    int     i;
-
     if (gfc == 0) return;
 
-    for (i = 0; i <= 2 * BPC; i++)
-        if (gfc->sv_enc.blackfilt[i] != NULL) {
-            free(gfc->sv_enc.blackfilt[i]);
-            gfc->sv_enc.blackfilt[i] = NULL;
-        }
-    if (gfc->sv_enc.inbuf_old[0]) {
-        free(gfc->sv_enc.inbuf_old[0]);
-        gfc->sv_enc.inbuf_old[0] = NULL;
+#ifdef HAVE_SOXR
+    if (gfc->sv_enc.resampler != NULL) {
+        soxr_delete(gfc->sv_enc.resampler);
+        gfc->sv_enc.resampler = NULL;
     }
-    if (gfc->sv_enc.inbuf_old[1]) {
-        free(gfc->sv_enc.inbuf_old[1]);
-        gfc->sv_enc.inbuf_old[1] = NULL;
-    }
+#endif
 
     if (gfc->bs.buf != NULL) {
         free(gfc->bs.buf);
@@ -540,211 +529,120 @@ SmpFrqIndex(int sample_freq, int *const version)
 
 
 
-/* resampling via FIR filter, blackman window */
-inline static FLOAT
-blackman(FLOAT x, FLOAT fcn, int l)
-{
-    /* This algorithm from:
-       SIGNAL PROCESSING ALGORITHMS IN FORTRAN AND C
-       S.D. Stearns and R.A. David, Prentice-Hall, 1992
-     */
-    FLOAT   bkwn, x2;
-    FLOAT const wcn = (PI * fcn);
-
-    x /= l;
-    if (x < 0)
-        x = 0;
-    if (x > 1)
-        x = 1;
-    x2 = x - .5;
-
-    bkwn = 0.42 - 0.5 * cos(2 * x * PI) + 0.08 * cos(4 * x * PI);
-    if (fabs(x2) < 1e-9)
-        return wcn / PI;
-    else
-        return (bkwn * sin(l * wcn * x2) / (PI * l * x2));
-
-
-}
-
-
-
-
-/* gcd - greatest common divisor */
-/* Joint work of Euclid and M. Hendry */
-
-static int
-gcd(int i, int j)
-{
-    /*    assert ( i > 0  &&  j > 0 ); */
-    return j ? gcd(j, i % j) : i;
-}
-
-
-
-static int
-fill_buffer_resample(lame_internal_flags * gfc,
-                     sample_t * outbuf,
-                     int desired_len, sample_t const *inbuf, int len, int *num_used, int ch)
-{
-    SessionConfig_t const *const cfg = &gfc->cfg;
-    EncStateVar_t *esv = &gfc->sv_enc;
-    double  resample_ratio = (double)cfg->samplerate_in / (double)cfg->samplerate_out;
-    int     BLACKSIZE;
-    FLOAT   offset;
-    int     i, j = 0, k;
-    int     filter_l;
-    int     alloc_failed;
-    FLOAT   fcn, intratio;
-    FLOAT  *inbuf_old;
-    int     bpc;             /* number of convolution functions to pre-compute */
-    bpc = cfg->samplerate_out / gcd(cfg->samplerate_out, cfg->samplerate_in);
-    if (bpc > BPC)
-        bpc = BPC;
-
-    intratio = (fabs(resample_ratio - floor(.5 + resample_ratio)) < FLT_EPSILON);
-    fcn = 1.00 / resample_ratio;
-    if (fcn > 1.00)
-        fcn = 1.00;
-    filter_l = RESAMPLE_FILTER_LENGTH; /* must be odd */
-    filter_l += intratio; /* unless resample_ratio=int, it must be even */
-
-
-    BLACKSIZE = filter_l + 1; /* size of data needed for FIR */
-
-    if (gfc->fill_buffer_resample_init == 0) {
-        esv->inbuf_old[0] = lame_calloc(sample_t, BLACKSIZE);
-        esv->inbuf_old[1] = lame_calloc(sample_t, BLACKSIZE);
-        for (i = 0; i <= 2 * bpc; ++i)
-            esv->blackfilt[i] = lame_calloc(sample_t, BLACKSIZE);
-
-        alloc_failed = (esv->inbuf_old[0] == NULL || esv->inbuf_old[1] == NULL);
-        for (i = 0; i <= 2 * bpc; ++i) {
-            if (esv->blackfilt[i] == NULL) {
-                alloc_failed = 1;
-            }
-        }
-        if (alloc_failed) {
-            if (esv->inbuf_old[0]) {
-                free(esv->inbuf_old[0]);
-                esv->inbuf_old[0] = 0;
-            }
-            if (esv->inbuf_old[1]) {
-                free(esv->inbuf_old[1]);
-                esv->inbuf_old[1] = 0;
-            }
-            for (i = 0; i <= 2 * bpc; ++i) {
-                if (esv->blackfilt[i]) {
-                    free(esv->blackfilt[i]);
-                    esv->blackfilt[i] = 0;
-                }
-            }
-            ERRORF(gfc, "Error: can't allocate resample buffers\n");
-            return -1;
-        }
-
-        esv->itime[0] = 0;
-        esv->itime[1] = 0;
-
-        /* precompute blackman filter coefficients */
-        for (j = 0; j <= 2 * bpc; j++) {
-            FLOAT   sum = 0.;
-            offset = (j - bpc) / (2. * bpc);
-            for (i = 0; i <= filter_l; i++)
-                sum += esv->blackfilt[j][i] = blackman(i - offset, fcn, filter_l);
-            for (i = 0; i <= filter_l; i++)
-                esv->blackfilt[j][i] /= sum;
-        }
-        gfc->fill_buffer_resample_init = 1;
-    }
-
-    inbuf_old = esv->inbuf_old[ch];
-
-    /* time of j'th element in inbuf = itime + j/ifreq; */
-    /* time of k'th element in outbuf   =  j/ofreq */
-    for (k = 0; k < desired_len; k++) {
-        double  time0 = k * resample_ratio; /* time of k'th output sample */
-        FLOAT   xvalue;
-        int     joff;
-
-        j = floor(time0 - esv->itime[ch]);
-
-        /* check if we need more input data */
-        if ((filter_l + j - filter_l / 2) >= len)
-            break;
-
-        /* blackman filter.  by default, window centered at j+.5(filter_l%2) */
-        /* but we want a window centered at time0.   */
-        offset = (time0 - esv->itime[ch] - (j + .5 * (filter_l % 2)));
-        /* offset is bounded to [-0.5, +0.5) by construction, so joff below
-           always lands within blackfilt[0 .. 2*bpc] and never over-indexes
-           the table: for a non-integer resample ratio filter_l is odd, making
-           offset the fractional part of (time0 - itime) minus 0.5; for a
-           (near-)integer ratio the intratio branch above is only taken when
-           the ratio is an *exact* integer (samplerate_in an exact multiple of
-           samplerate_out), where offset is identically 0.  Sample rates are
-           always integers, so no runtime bounds guard is needed here - the
-           assert is a development-time sanity check, compiled out under NDEBUG. */
-        assert(fabs(offset) <= .501);
-
-        /* find the closest precomputed window for this offset: */
-        joff = floor((offset * 2 * bpc) + bpc + .5);
-
-        xvalue = 0.;
-        for (i = 0; i <= filter_l; ++i) {
-            int const j2 = i + j - filter_l / 2;
-            sample_t y;
-            assert(j2 < len);
-            assert(j2 + BLACKSIZE >= 0);
-            y = (j2 < 0) ? inbuf_old[BLACKSIZE + j2] : inbuf[j2];
-#ifdef PRECOMPUTE
-            xvalue += y * esv->blackfilt[joff][i];
-#else
-            xvalue += y * blackman(i - offset, fcn, filter_l); /* very slow! */
-#endif
-        }
-        outbuf[k] = xvalue;
-    }
-
-
-    /* k = number of samples added to outbuf */
-    /* last k sample used data from [j-filter_l/2,j+filter_l-filter_l/2]  */
-
-    /* how many samples of input data were used:  */
-    *num_used = Min(len, filter_l + j - filter_l / 2);
-
-    /* adjust our input time counter.  Incriment by the number of samples used,
-     * then normalize so that next output sample is at time 0, next
-     * input buffer is at time itime[ch] */
-    esv->itime[ch] += *num_used - k * resample_ratio;
-
-    /* save the last BLACKSIZE samples into the inbuf_old buffer */
-    if (*num_used >= BLACKSIZE) {
-        for (i = 0; i < BLACKSIZE; i++)
-            inbuf_old[i] = inbuf[*num_used + i - BLACKSIZE];
-    }
-    else {
-        /* shift in *num_used samples into inbuf_old  */
-        int const n_shift = BLACKSIZE - *num_used; /* number of samples to shift */
-
-        /* shift n_shift samples by *num_used, to make room for the
-         * num_used new samples */
-        for (i = 0; i < n_shift; ++i)
-            inbuf_old[i] = inbuf_old[i + *num_used];
-
-        /* shift in the *num_used samples */
-        for (j = 0; i < BLACKSIZE; ++i, ++j)
-            inbuf_old[i] = inbuf[j];
-
-        assert(j == *num_used);
-    }
-    return k;           /* return the number samples created at the new samplerate */
-}
-
 int
 isResamplingNecessary(SessionConfig_t const* cfg)
 {
     return cfg->samplerate_in != cfg->samplerate_out ? 1 : 0;
+}
+
+/**
+ * \internal
+ * \brief Creates the resampler for the sample rates and the channel count in
+ *        the session configuration.
+ *
+ * A resampler that an earlier call created is deleted first. Where the output
+ * keeps the input's rate, no resampler is created. In a build without libsoxr,
+ * the function does nothing: lame_init_params() rejects every rate pair that
+ * needs one.
+ *
+ * \param gfc the encoder's internal state, with \c cfg filled in.
+ * \return 0 on success, -1 if libsoxr cannot create the resampler.
+ */
+int
+resampler_init(lame_internal_flags * gfc)
+{
+#ifdef HAVE_SOXR
+    SessionConfig_t const *const cfg = &gfc->cfg;
+    soxr_io_spec_t const io = soxr_io_spec(SOXR_FLOAT32_S, SOXR_FLOAT32_S);
+    soxr_quality_spec_t const quality = soxr_quality_spec(SOXR_HQ, 0);
+    soxr_runtime_spec_t const runtime = soxr_runtime_spec(1);
+    soxr_error_t error = NULL;
+
+    if (gfc->sv_enc.resampler != NULL) {
+        soxr_delete(gfc->sv_enc.resampler);
+        gfc->sv_enc.resampler = NULL;
+    }
+    if (!isResamplingNecessary(cfg))
+        return 0;
+    gfc->sv_enc.resampler = soxr_create(cfg->samplerate_in, cfg->samplerate_out,
+                                        (unsigned) cfg->channels_out, &error, &io, &quality,
+                                        &runtime);
+    if (error != NULL) {
+        ERRORF(gfc, "Error: libsoxr cannot resample %d Hz to %d Hz: %s\n",
+               cfg->samplerate_in, cfg->samplerate_out, error);
+        gfc->sv_enc.resampler = NULL;
+        return -1;
+    }
+#else
+    (void) gfc;
+#endif
+    return 0;
+}
+
+/**
+ * \internal
+ * \brief The most input samples that libsoxr 0.1.3, at the quality
+ *        resampler_init() asks for, takes without returning their output yet,
+ *        when the output rate is up to 4 times the input rate.
+ *
+ * Measured for every integer input rate from 4000 to 47999 Hz against every
+ * higher MP3 sample rate, with a margin.
+ */
+#define OWED_INPUT_UP_TO_4X 960
+/** \internal \brief The same, when the output rate is above 4 times the input rate. */
+#define OWED_INPUT_ABOVE_4X 1750
+/**
+ * \internal
+ * \brief The most output samples that libsoxr 0.1.3 owes between two calls
+ *        when it lowers the sample rate.
+ *
+ * From 8001 to 192000 Hz each integer rate was measured against each lower
+ * MP3 sample rate; above that, rates at wider steps. The value adds a margin.
+ */
+#define OWED_OUTPUT_DOWN 1750
+
+/**
+ * \internal
+ * \brief Returns the most output the resampler can owe between two calls.
+ *
+ * \param cfg the session configuration, with both sample rates set.
+ * \return the number of samples per channel at the output rate. 0 when the
+ *         input is not resampled.
+ */
+double
+resampler_owed_most(SessionConfig_t const * cfg)
+{
+    double const ratio = (double) cfg->samplerate_out / cfg->samplerate_in;
+
+    if (cfg->samplerate_out == cfg->samplerate_in)
+        return 0;
+    if (cfg->samplerate_out < cfg->samplerate_in)
+        return OWED_OUTPUT_DOWN;
+    return ratio * (ratio <= 4 ? OWED_INPUT_UP_TO_4X : OWED_INPUT_ABOVE_4X);
+}
+
+/**
+ * \internal
+ * \brief Returns the output that the resampler still owes.
+ *
+ * This is the output for input that the resampler has taken but not yet
+ * returned. The next call returns it, in addition to the output for its own
+ * input.
+ *
+ * \param gfc the encoder's internal state.
+ * \return the number of samples per channel at the output rate. 0 when the
+ *         input is not resampled.
+ */
+double
+resampler_owed(lame_internal_flags const * gfc)
+{
+#ifdef HAVE_SOXR
+    if (gfc->sv_enc.resampler != NULL)
+        return soxr_delay(gfc->sv_enc.resampler);
+#else
+    (void) gfc;
+#endif
+    return 0;
 }
 
 /* copy in new samples from in_buffer into mfbuf, with resampling
@@ -761,26 +659,33 @@ fill_buffer(lame_internal_flags * gfc,
     int     nout, ch = 0;
     int     nch = cfg->channels_out;
 
-    /* copy in new samples into mfbuf, with resampling if necessary */
-    if (isResamplingNecessary(cfg)) {
-        do {
-            nout =
-                fill_buffer_resample(gfc, &mfbuf[ch][mf_size],
-                                     framesize, in_buffer[ch], nsamples, n_in, ch);
-            if (nout < 0) {
-                return -1;
-            }
-        } while (++ch < nch);
-        *n_out = nout;
+#ifdef HAVE_SOXR
+    if (gfc->sv_enc.resampler != NULL) {
+        sample_t const *in[2];
+        sample_t *out[2];
+        size_t  in_used = 0, out_made = 0;
+
+        in[0] = in_buffer[0];
+        in[1] = in_buffer[1];
+        out[0] = &mfbuf[0][mf_size];
+        out[1] = &mfbuf[1][mf_size];
+        /* takes only the input needed for at most one frame of output */
+        if (soxr_process(gfc->sv_enc.resampler, (soxr_in_t) in, (size_t) nsamples, &in_used,
+                         (soxr_out_t) out, (size_t) framesize, &out_made) != NULL) {
+            ERRORF(gfc, "Error: libsoxr failed to resample\n");
+            return -1;
+        }
+        *n_in = (int) in_used;
+        *n_out = (int) out_made;
+        return 0;
     }
-    else {
-        nout = Min(framesize, nsamples);
-        do {
-            memcpy(&mfbuf[ch][mf_size], &in_buffer[ch][0], nout * sizeof(mfbuf[0][0]));
-        } while (++ch < nch);
-        *n_out = nout;
-        *n_in = nout;
-    }
+#endif
+    nout = Min(framesize, nsamples);
+    do {
+        memcpy(&mfbuf[ch][mf_size], &in_buffer[ch][0], nout * sizeof(mfbuf[0][0]));
+    } while (++ch < nch);
+    *n_out = nout;
+    *n_in = nout;
     return 0;
 }
 

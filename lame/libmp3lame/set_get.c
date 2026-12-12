@@ -4374,12 +4374,21 @@ calc_maximum_input_samples_for_buffer_size(lame_internal_flags const* gfc, size_
            that data's end, so a call can return bytes beyond its own frames.
            One frame of the buffer is held back for them. */
         size_t const whole = room / (size_t) bpf;
-        /* The resampler keeps up to its filter's length of input back for the
-           next call, which then returns that input's output as well - the
-           filter length times the rate ratio, in samples. */
-        size_t const held = cfg->samplerate_in == cfg->samplerate_out ? 0
-            : (size_t) ((RESAMPLE_HELD_INPUT * (double) cfg->samplerate_out / cfg->samplerate_in
-                         + pcm_samples_per_frame - 1) / pcm_samples_per_frame);
+        /* The resampler keeps input back for the next call, which then
+           returns that input's output as well.
+           Only since LAME 4.1 does lame.h say that this function should be
+           called again before each encode call. Code written for older
+           versions may call it only once, so by default the reserve is the
+           most the resampler can owe during the session. Defining
+           RESAMPLER_RESERVE_PER_CALL sizes it to what the resampler owes
+           now instead. */
+#ifdef RESAMPLER_RESERVE_PER_CALL
+        double const owed = resampler_owed(gfc);
+#else
+        double const owed = resampler_owed_most(cfg);
+#endif
+        size_t const held = (size_t) ((owed + pcm_samples_per_frame - 1)
+                                      / pcm_samples_per_frame);
         size_t const reserve = 1 + held;
         size_t const frames = whole > reserve ? whole - reserve : 0;
         /* an encode call takes an int sample count, so a buffer holding more
@@ -4412,7 +4421,8 @@ calc_maximum_input_samples_for_buffer_size(lame_internal_flags const* gfc, size_
 
   \param gfp          the encoder instance, after \c lame_init_params().
   \param buffer_size  the output buffer size in bytes.
-  \return the number of samples per channel that may be passed.
+  \return the number of samples per channel that may be passed. 0 if the
+          buffer is too small for these settings; use a larger buffer.
           \c LAME_GENERICERROR if the instance is not initialized.
 */
 int

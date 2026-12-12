@@ -304,7 +304,7 @@ optimum_samplefreq(int lowpassfreq, int input_samplefreq)
     int     suggested_samplefreq = floorMP3Frequency(input_samplefreq);
 
     if (suggested_samplefreq == 0)
-        suggested_samplefreq = 44100;
+        suggested_samplefreq = map2MP3Frequency(input_samplefreq);
 
     if (lowpassfreq == -1)
         return suggested_samplefreq;
@@ -491,6 +491,88 @@ lowest_usable_free_format_bitrate(SessionConfig_t const *const cfg)
     return 0;
 }
 
+/** \internal \brief The lowest input sample rate that LAME raises, Hz. */
+#define LOWEST_UPSAMPLED_SAMPLERATE 4000
+#ifndef HAVE_SOXR
+/** \internal \brief What init_params() returns in a build without libsoxr when
+ *  LAME chose an output rate that would need resampling. */
+#define INIT_PARAMS_NEEDS_RESAMPLER 1
+#endif
+/** \internal \brief The flush buffer that lame.h asks for at the standard
+ *  bitrates, bytes. */
+#define FLUSH_BUFFER_STANDARD 7200
+/** \internal \brief What lame.h adds to 8 frames for the flush buffer in free
+ *  format, bytes. */
+#define FLUSH_BUFFER_FREE_FORMAT_EXTRA 2048
+/** \internal \brief The size of an ID3v1 tag, which the flush writes, bytes. */
+#define ID3V1_TAG_BYTES 128
+/** \internal \brief The most bytes of main data that a frame can take from the
+ *  frames before it in MPEG-1: main_data_begin has 9 bits. */
+#define MAX_MAIN_DATA_BEGIN_MPEG1 511
+/** \internal \brief The same for MPEG-2 and 2.5, where main_data_begin has
+ *  8 bits. */
+#define MAX_MAIN_DATA_BEGIN_MPEG2 255
+
+static int calcNeeded(SessionConfig_t const * cfg);
+
+/**
+ * \internal
+ * \brief Returns the bytes of a frame, padding included.
+ * \param cfg   the session; its MPEG version and output rate are used.
+ * \param kbps  the frame's bitrate.
+ * \return the size of the frame in bytes.
+ */
+static int
+frame_bytes(SessionConfig_t const *const cfg, int kbps)
+{
+    return (cfg->version + 1) * 72000 * kbps / cfg->samplerate_out + 1;
+}
+
+/**
+ * \internal
+ * \brief Returns the flush buffer size for this session, as documented in
+ *        lame.h.
+ * \param cfg  the session.
+ * \return the size in bytes: 7200, or in free format 8 frames, 2048 bytes and
+ *         an ID3v1 tag.
+ */
+static int
+flush_buffer_promised(SessionConfig_t const *const cfg)
+{
+    if (cfg->free_format)
+        return 8 * frame_bytes(cfg, cfg->avg_bitrate) + FLUSH_BUFFER_FREE_FORMAT_EXTRA
+            + ID3V1_TAG_BYTES;
+    return FLUSH_BUFFER_STANDARD;
+}
+
+/**
+ * \internal
+ * \brief Returns the most bytes lame_encode_flush() can return when the input
+ *        is resampled to a higher rate.
+ *
+ * The flush pads what is left to whole frames: up to one sample short of what
+ * the encoder needs for a frame, the MDCT delay, and the output the resampler
+ * owes. Each frame can be as large as the highest bitrate allows. It also
+ * writes main data and the header and side information that earlier frames
+ * left, and the ID3v1 tag.
+ *
+ * \param cfg  the session.
+ * \return the most bytes.
+ */
+static double
+flush_bytes_most(SessionConfig_t const *const cfg)
+{
+    int const frame_samples = SAMPLES_PER_GRANULE * cfg->mode_gr;
+    int const kbps = cfg->vbr == vbr_off ? cfg->avg_bitrate
+        : bitrate_table[cfg->version][cfg->vbr_max_bitrate_index];
+    double const pending = calcNeeded(cfg) - 1 + MDCTDELAY + resampler_owed_most(cfg) + 1;
+    double const frames = floor((pending + SAMPLES_PER_GRANULE - 1) / frame_samples) + 1;
+
+    return frames * frame_bytes(cfg, kbps)
+        + (cfg->version == 1 ? MAX_MAIN_DATA_BEGIN_MPEG1 : MAX_MAIN_DATA_BEGIN_MPEG2)
+        + cfg->sideinfo_len + ID3V1_TAG_BYTES;
+}
+
 
 
 /********************************************************************
@@ -594,10 +676,23 @@ lame_init_params(lame_global_flags * gfp)
     settings = *gfp;
     config = gfc->cfg;
     ret = init_params(gfp);
+#ifndef HAVE_SOXR
+    if (ret == INIT_PARAMS_NEEDS_RESAMPLER) {
+        /* LAME chose another output rate than the input's, and this build does
+           not resample: choose again, as if the caller had asked for the
+           input's rate */
+        *gfp = settings;
+        gfc->cfg = config;
+        free_init_state(gfc);
+        gfp->samplerate_out = gfp->samplerate_in;
+        ret = init_params(gfp);
+    }
+#endif
     if (ret != 0) {
         *gfp = settings;
         gfc->cfg = config;
         free_init_state(gfc);
+        ret = -1;
     }
     return ret;
 }
@@ -613,7 +708,9 @@ lame_init_params(lame_global_flags * gfp)
   \param gfp the encoder instance. Its internal flags exist.
   \return 0 on success. -1 if the settings cannot be used or a buffer could
           not be allocated; the settings and the tables may then be changed
-          in part.
+          in part. In a build without libsoxr, #INIT_PARAMS_NEEDS_RESAMPLER
+          when the caller left the output rate to LAME and LAME chose another
+          one than the input's; the settings may then be changed in part too.
 */
 static int
 init_params(lame_global_flags * gfp)
@@ -623,6 +720,9 @@ init_params(lame_global_flags * gfp)
     int     j;
     lame_internal_flags *const gfc = gfp->internal_flags;
     SessionConfig_t *cfg;
+#ifndef HAVE_SOXR
+    int const rate_chosen_by_lame = gfp->samplerate_out == 0;
+#endif
 
     /* start updating lame internal flags */
     gfc->class_id = LAME_ID;
@@ -653,6 +753,17 @@ init_params(lame_global_flags * gfp)
     gfc->report_msg = gfp->report.msgf;
     gfc->report_dbg = gfp->report.debugf;
     gfc->report_err = gfp->report.errorf;
+#ifndef HAVE_SOXR
+    /* This build does not resample, so the output has to keep the input's rate. */
+    if (rate_chosen_by_lame) {
+        int   v=0;
+        if (SmpFrqIndex(gfp->samplerate_in, &v) < 0) {
+            ERRORF(gfc, "Error: %d Hz is not an MP3 sample rate. This LAME was built"
+                   " without libsoxr and cannot resample.\n", gfp->samplerate_in);
+            return -1;
+        }
+    }
+#endif
 
     /* A request for no vector routines is also a request not to ask the
        processor about them.  On x86 these probes are the library's only use
@@ -888,14 +999,24 @@ init_params(lame_global_flags * gfp)
     cfg->highpassfreq = gfp->highpassfreq;
     cfg->samplerate_in = gfp->samplerate_in;
     cfg->samplerate_out = gfp->samplerate_out;
-    /* What an encode call and the flush return grows with the upsampling
-       ratio; past this one the buffer sizes lame.h gives no longer hold. */
-    if (cfg->samplerate_out > MAX_UPSAMPLING_RATIO * (double) cfg->samplerate_in) {
-        ERRORF(gfc, "Error: an input sample rate of %d Hz cannot be resampled to %d Hz,"
-               " more than %d times as high\n", cfg->samplerate_in, cfg->samplerate_out,
-               MAX_UPSAMPLING_RATIO);
+#ifdef HAVE_SOXR
+    if (cfg->samplerate_out > cfg->samplerate_in
+        && cfg->samplerate_in < LOWEST_UPSAMPLED_SAMPLERATE) {
+        ERRORF(gfc, "Error: an input sample rate of %d Hz cannot be resampled. The lowest"
+               " is %d Hz. Resample the input first.\n", cfg->samplerate_in,
+               LOWEST_UPSAMPLED_SAMPLERATE);
         return -1;
     }
+#else
+    if (isResamplingNecessary(cfg)) {
+        if (rate_chosen_by_lame)
+            return INIT_PARAMS_NEEDS_RESAMPLER;
+        ERRORF(gfc, "Error: an input sample rate of %d Hz cannot be resampled to %d Hz."
+               " This LAME was built without libsoxr and cannot resample.\n",
+               cfg->samplerate_in, cfg->samplerate_out);
+        return -1;
+    }
+#endif
     cfg->mode_gr = cfg->samplerate_out <= 24000 ? 1 : 2; /* Number of granules per frame */
 
 
@@ -1222,6 +1343,18 @@ init_params(lame_global_flags * gfp)
         }
         return -1;
     }
+
+    if (cfg->samplerate_out > cfg->samplerate_in
+        && flush_bytes_most(cfg) > flush_buffer_promised(cfg)) {
+        ERRORF(gfc, "Error: an input sample rate of %d Hz cannot be resampled to %d Hz at"
+               " this bitrate. The last frames could need more than %d bytes, the buffer"
+               " size that lame.h asks for at lame_encode_flush(). Resample the input"
+               " first, or choose a lower bitrate.\n", cfg->samplerate_in,
+               cfg->samplerate_out, flush_buffer_promised(cfg));
+        return -1;
+    }
+    if (resampler_init(gfc) != 0)
+        return -1;
 
     /* initialize internal qval settings */
     lame_init_qval(gfp);
@@ -2484,7 +2617,6 @@ lame_encode_flush(lame_global_flags * gfp, unsigned char *mp3buffer, int mp3buff
     int     samples_to_encode;
     int     pcm_samples_per_frame;
     int     mf_needed;
-    int     is_resampling_necessary;
     double  resample_ratio = 1;
 
     if (!is_lame_global_flags_valid(gfp)) {
@@ -2509,11 +2641,10 @@ lame_encode_flush(lame_global_flags * gfp, unsigned char *mp3buffer, int mp3buff
     memset(buffer, 0, sizeof(buffer));
     mp3count = 0;
 
-    is_resampling_necessary = isResamplingNecessary(cfg);
-    if (is_resampling_necessary) {
+    if (isResamplingNecessary(cfg)) {
         resample_ratio = (double)cfg->samplerate_in / (double)cfg->samplerate_out;
-        /* delay due to resampling; needs to be fixed, if resampling code gets changed */
-        samples_to_encode += 16. / resample_ratio;
+        /* the output the resampler owes for the input it has taken */
+        samples_to_encode += (int) (resampler_owed(gfc) + .5);
     }
     end_padding = pcm_samples_per_frame - (samples_to_encode % pcm_samples_per_frame);
     if (end_padding < SAMPLES_PER_GRANULE)

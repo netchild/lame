@@ -26,6 +26,9 @@
 #include "l3side.h"
 #include "id3tag.h"
 #include "lame_global_flags.h"
+#ifdef HAVE_SOXR
+#include <soxr.h>
+#endif
 
 #ifdef __cplusplus
 extern  "C" {
@@ -248,17 +251,9 @@ extern  "C" {
         FLOAT   amp_filter[32];
 
         /* variables used by util.c */
-        /* BPC = maximum number of filter convolution windows to precompute */
-#define BPC 320
-        /* the resampler's FIR filter length: odd, one longer for an integer ratio */
-#define RESAMPLE_FILTER_LENGTH 31
-        /* the most input the resampler keeps back from one call for the next */
-#define RESAMPLE_HELD_INPUT (RESAMPLE_FILTER_LENGTH + 2)
-        /* the largest output/input rate ratio lame_init_params() accepts */
-#define MAX_UPSAMPLING_RATIO 128
-        double  itime[2]; /* float precision seems to be not enough */
-        sample_t *inbuf_old[2];
-        sample_t *blackfilt[2 * BPC + 1];
+#ifdef HAVE_SOXR
+        soxr_t  resampler; /* NULL when the output keeps the input's rate */
+#endif
 
         FLOAT   pefirbuf[19];
         
@@ -592,7 +587,6 @@ extern  "C" {
         int     lame_init_params_successful;
         int     lame_encode_frame_init;
         int     iteration_init_init;
-        int     fill_buffer_resample_init;
 
         SessionConfig_t cfg;
         uint16_t nMusicCRC;
@@ -712,6 +706,12 @@ put_be32(unsigned char *bytes, uint32_t value)
     extern ieee754_float32_t fast_log2(ieee754_float32_t x);
 
     int     isResamplingNecessary(SessionConfig_t const* cfg);
+
+    int     resampler_init(lame_internal_flags * gfc);
+
+    double  resampler_owed(lame_internal_flags const * gfc);
+
+    double  resampler_owed_most(SessionConfig_t const * cfg);
 
     int     fill_buffer(lame_internal_flags * gfc,
                         sample_t *const mfbuf[2],

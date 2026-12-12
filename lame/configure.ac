@@ -730,6 +730,32 @@ else
 fi
 AM_CONDITIONAL(LIB_WITH_DECODER, ${LIB_WITH_DECODER})
 
+dnl libsoxr resampler
+PKG_CHECK_MODULES([soxr], [soxr >= 0.1.3], [HAVE_SOXR="yes"], [HAVE_SOXR="no"])
+
+AC_ARG_ENABLE(soxr,
+  [  --disable-soxr          Build without libsoxr; LAME then does not resample],
+  CONFIG_SOXR="${enableval}", CONFIG_SOXR="yes")
+
+AC_MSG_CHECKING(use of libsoxr for resampling)
+if test "${HAVE_SOXR}" = "yes" && test "${CONFIG_SOXR}" != "no"; then
+	AC_MSG_RESULT([yes])
+	AC_DEFINE(HAVE_SOXR, 1, set to 1 if you have libsoxr)
+	FRONTEND_LDADD="$soxr_LIBS $FRONTEND_LDADD"
+	LIBMP3LAME_LDADD="$soxr_LIBS $LIBMP3LAME_LDADD"
+	LAME_CPPFLAGS="$soxr_CFLAGS $LAME_CPPFLAGS"
+	dnl Keep this version in step with the PKG_CHECK_MODULES above.
+	PC_REQUIRES_PRIVATE="soxr >= 0.1.3 ${PC_REQUIRES_PRIVATE}"
+	soxr_state=yes
+else
+	if test "${CONFIG_SOXR}" = "no" ; then
+		AC_MSG_RESULT([no])
+		soxr_state="no (disabled), no resampling"
+	else
+		AC_MSG_ERROR([no, libsoxr not found; install it, or configure with --disable-soxr to build a LAME that does not resample])
+	fi
+fi
+
 AC_MSG_CHECKING(if the lame frontend should be build)
 AC_ARG_ENABLE(frontend,
   [  --disable-frontend      Do not build the lame executable [default=build]],
@@ -1532,7 +1558,7 @@ fi
 dnl iconv, deliberately last.
 dnl
 dnl Every frontend translation unit is compiled with the include paths
-dnl pkg-config reported for the decoder and libsndfile, and mp3x's also with
+dnl pkg-config reported for the decoder, libsoxr and libsndfile, and mp3x's also with
 dnl those for GTK. Where those paths lead to a GNU libiconv installed beside the C library's
 dnl iconv, its <iconv.h> renames iconv_open to libiconv_open, and the frontend
 dnl then needs that library.  AM_ICONV must therefore be asked the question the
@@ -1552,7 +1578,7 @@ dnl behaves exactly as it always did.  That is the self-limiting property worth
 dnl keeping: nothing can drag in a foreign <iconv.h> without also telling us
 dnl where its library lives.
 lame_iconv_incs=
-for lame_iconv_opt in ${GTK_CFLAGS} ${mpg123_CFLAGS} ${SNDFILE_CFLAGS}; do
+for lame_iconv_opt in ${GTK_CFLAGS} ${mpg123_CFLAGS} ${soxr_CFLAGS} ${SNDFILE_CFLAGS}; do
 	case ${lame_iconv_opt} in
 	-I*)
 		case " ${lame_iconv_incs} " in
@@ -1563,7 +1589,7 @@ for lame_iconv_opt in ${GTK_CFLAGS} ${mpg123_CFLAGS} ${SNDFILE_CFLAGS}; do
 	esac
 done
 lame_iconv_libdirs=
-for lame_iconv_opt in ${GTK_LIBS} ${mpg123_LIBS} ${SNDFILE_LIBS}; do
+for lame_iconv_opt in ${GTK_LIBS} ${mpg123_LIBS} ${soxr_LIBS} ${SNDFILE_LIBS}; do
 	case ${lame_iconv_opt} in
 	-L*)
 		case " ${lame_iconv_libdirs} " in
@@ -1743,6 +1769,7 @@ echo "    unit tests ............ ${enable_unit_tests:-no}"
 echo ""
 echo "    optional libraries"
 echo "      libmpg123 ........... ${HAVE_MPG123:-no}"
+echo "      libsoxr ............. ${soxr_state}"
 echo "      libsndfile .......... ${sndfile_state}"
 echo "      terminal library .... ${termcap_state}"
 echo "      GTK4 (>= 4.10) ...... ${HAVE_GTK:-no}"

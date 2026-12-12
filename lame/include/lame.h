@@ -717,7 +717,8 @@ int CDECL lame_get_noclipGainChange(const lame_global_flags *);
 float CDECL lame_get_noclipScale(const lame_global_flags *);
 
 /* returns the largest number of PCM samples that one encode call can take,
-   so that the output fits into a buffer of buffer_size bytes.
+   so that the output fits into a buffer of buffer_size bytes. It returns 0
+   if the buffer is too small for these settings; use a larger buffer.
    Call it after lame_init_params(). Before it, it returns -1. */
 int CDECL lame_get_maximum_number_of_samples(lame_t gfp, size_t buffer_size);
 

@@ -448,10 +448,13 @@ test_info_tag(const blade_exports *be, const char *dir)
  *        beInitStream() returns.
  *
  * A 4 kHz stream resampled to 48 kHz returns twelve times as many frames per
- * chunk as a stream that is not resampled. The output buffer is exactly the
- * size that beInitStream() reports. Guard bytes follow it, and the DLL does
- * not know about them. After every chunk and after the final flush, each call
- * must succeed within the buffer. Every guard byte must be unchanged.
+ * chunk as a stream that is not resampled. 96 kbps is the highest bitrate
+ * that LAME accepts for it: at 320 kbps the last frames would not fit the
+ * buffer, and beInitStream() must reject the stream. The output buffer is
+ * exactly the size that beInitStream() reports. Guard bytes follow it, and
+ * the DLL does not know about them. After every chunk and after the final
+ * flush, each call must succeed within the buffer. Every guard byte must be
+ * unchanged.
  *
  * @param be the resolved entry points.
  */
@@ -472,8 +475,16 @@ test_upsampled_chunks_fit(const blade_exports *be)
     cfg.format.LHV1.dwSampleRate = SOURCE_RATE;
     cfg.format.LHV1.dwReSampleRate = OUTPUT_RATE;
     cfg.format.LHV1.dwBitrate = 320;
+    if (be->init(&cfg, &samples, &room, &hbe) == BE_ERR_SUCCESSFUL) {
+        be->close(hbe);
+        CHECK(0, "a 4 kHz stream resampled to 48 kHz at 320 kbps is rejected");
+        return;
+    }
+    CHECK(1, "a 4 kHz stream resampled to 48 kHz at 320 kbps is rejected");
+    hbe = 0;
+    cfg.format.LHV1.dwBitrate = 96;
     if (be->init(&cfg, &samples, &room, &hbe) != BE_ERR_SUCCESSFUL) {
-        CHECK(0, "a 4 kHz stream resampled to 48 kHz is accepted");
+        CHECK(0, "a 4 kHz stream resampled to 48 kHz at 96 kbps is accepted");
         return;
     }
     buf = (unsigned char *) malloc(room + GUARD);
