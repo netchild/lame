@@ -1012,6 +1012,8 @@ run_command_line(lame_t gf, int argc, char **argv, char **nogap_inPath, char **n
                 }
             }
             if (outf != NULL) {
+                if (use_flush_nogap)
+                    input_continues_in_next_file(reader);
                 lame_set_nogap_total(gf, max_nogap);
                 lame_set_nogap_currentindex(gf, i);
                 ret = lame_encoder(gf, reader, outf, use_flush_nogap, nogap_inPath[i],

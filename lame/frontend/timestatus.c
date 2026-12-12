@@ -44,6 +44,7 @@
 #include "main.h"
 #include "lametime.h"
 #include "timestatus.h"
+#include "get_audio.h"
 #include "brhist.h"
 #include "console.h"
 #include "machine.h"
@@ -260,6 +261,7 @@ encoder_progress_begin( lame_global_flags const* gf
         outPath = o_file = utf8ToConsole8Bit(outPath);
 #endif
         lame_print_config(gf); /* print useful information about options being used */
+        print_frontend_resampling();
 
         console_printf("Encoding %s%s to %s\n",
                        strcmp(inPath, "-") ? inPath : "<stdin>",

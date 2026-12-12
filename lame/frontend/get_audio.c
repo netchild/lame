@@ -79,6 +79,10 @@ char   *strchr(), *strrchr();
 
 #include <math.h>
 
+#ifdef HAVE_SOXR
+#include <soxr.h>
+#endif
+
 #if defined(__riscos__)
 # include <kernel.h>
 # include <sys/swis.h>
@@ -111,6 +115,22 @@ char   *strchr(), *strrchr();
 
 /** The delay of the layer III decoder of libmpg123, in samples. */
 #define MP3_DECODER_DELAY 529
+
+/**
+ * @internal
+ * @brief The largest factor by which the frontend lets the library raise the
+ *        sample rate.
+ *
+ * Above it, the frontend resamples the input itself and gives the library
+ * the input at the output rate.
+ */
+#define LIBRARY_UPSAMPLING_MOST 2
+/** @internal @brief The lowest input sample rate the library raises. */
+#define LOWEST_UPSAMPLED_INPUT_RATE 4000
+/** @internal @brief The lowest MP3 sample rate. */
+#define LOWEST_MP3_RATE 8000
+/** @internal @brief The full scale of an int sample, as a float. */
+#define INT_SAMPLE_FULL_SCALE 2147483648.0f
 
 #define UNSIGNED_TO_FLOAT(u) (((double)((long)((u) - 2147483647L - 1))) + 2147483648.0)
 
@@ -518,7 +538,28 @@ struct audio_reader {
     PcmBuffer pcmf;
     size_t  in_id3v2_size;
     unsigned char* in_id3v2_tag;
+    unsigned long num_samples;  /**< the input's sample count, as frame_read_limit() needs it */
+    int     resampling;         /**< 1 if the frontend resamples this input */
+    int     input_continues;    /**< 1 if the next input file continues this one (--nogap) */
+    int     source_ended;       /**< 1 once the input file gave its last sample */
+    PcmBuffer resampled;        /**< resampled float samples not yet handed out */
 };
+
+#ifdef HAVE_SOXR
+/**
+ * @internal
+ * @brief The frontend's resampler.
+ *
+ * It outlives an input file whose reader input_continues_in_next_file() was
+ * called for.
+ */
+static struct {
+    soxr_t  soxr;               /**< NULL while there is none */
+    int     rate_in;            /**< the input's sample rate */
+    int     rate_out;           /**< the sample rate the library gets */
+    int     channels;           /**< the input's channel count */
+} frontend_resampler;
+#endif
 
 /**
  * @internal
@@ -758,6 +799,116 @@ setSkipStartAndEnd(audio_reader * reader, lame_t gfp, int enc_delay, int enc_pad
     reader->pcmf.skip_end = reader->pcm16.skip_end = reader->pcm32.skip_end = skip_end;
 }
 
+#ifdef HAVE_SOXR
+/**
+ * @internal
+ * @brief Returns the sample rate that the frontend resamples the input to.
+ *
+ * The frontend resamples where the output rate is more than 2 times the
+ * input rate. Where the output rate is left to LAME and the input rate is
+ * below 4000 Hz, it resamples to 8000 Hz. It does not resample for
+ * --decode, nor MPEG input that the frame analyzer reads: the analyzer shows
+ * the decoded frames as they are and does not encode them.
+ *
+ * @param gfp      the encoder.
+ * @param rate_in  the input's sample rate.
+ * @return the output rate, or 0 if the library gets the input as it is.
+ */
+static int
+frontend_output_rate(lame_t gfp, int rate_in)
+{
+    int const rate_out = lame_get_out_samplerate(gfp);
+
+    if (lame_get_decode_only(gfp) || rate_in <= 0)
+        return 0;
+    if (lame_get_analysis(gfp) && is_mpeg_file_format(frontend_config.reader.input_format))
+        return 0;
+    if (rate_out == 0)
+        return rate_in < LOWEST_UPSAMPLED_INPUT_RATE ? LOWEST_MP3_RATE : 0;
+    return rate_out > LIBRARY_UPSAMPLING_MOST * (double) rate_in ? rate_out : 0;
+}
+
+/**
+ * @internal
+ * @brief Deletes the frontend's resampler.
+ */
+static void
+delete_frontend_resampler(void)
+{
+    if (frontend_resampler.soxr != NULL) {
+        soxr_delete(frontend_resampler.soxr);
+        frontend_resampler.soxr = NULL;
+    }
+}
+#endif
+
+/**
+ * @internal
+ * @brief Sets the frontend up to resample an input, where it has to.
+ *
+ * Where frontend_output_rate() names a rate, the function creates the
+ * resampler, or keeps the one that the previous file of --nogap left. It then
+ * gives the library that rate as the input rate, and the input's sample count
+ * at that rate. In a build without libsoxr it does nothing; the library then
+ * rejects what it cannot do.
+ *
+ * @param reader  the reader of the input file, with its sample count.
+ * @param gfp     the encoder, with the input rate and channel count.
+ * @return 0, or -1 after an error message.
+ */
+static int
+init_resampling(audio_reader * reader, lame_t gfp)
+{
+#ifdef HAVE_SOXR
+    /* -s names the input rate, also for the files of --nogap after the
+       first, where the library already holds the output rate */
+    int const rate_in = frontend_config.reader.input_samplerate != 0
+        ? frontend_config.reader.input_samplerate : lame_get_in_samplerate(gfp);
+    int const rate_out = frontend_output_rate(gfp, rate_in);
+    int const channels = lame_get_num_channels(gfp);
+
+    if (frontend_resampler.soxr != NULL
+        && (rate_out != frontend_resampler.rate_out || rate_in != frontend_resampler.rate_in
+            || channels != frontend_resampler.channels)) {
+        reader_error("Error: with --nogap, each input file needs the sample rate and the\n"
+                     "       channel count of the first one\n");
+        return -1;
+    }
+    if (rate_out == 0)
+        return 0;
+    if (frontend_resampler.soxr == NULL) {
+        soxr_io_spec_t const io = soxr_io_spec(SOXR_FLOAT32_S, SOXR_FLOAT32_S);
+        soxr_quality_spec_t const quality = soxr_quality_spec(SOXR_HQ, 0);
+        soxr_runtime_spec_t const runtime = soxr_runtime_spec(1);
+        soxr_error_t error = NULL;
+
+        frontend_resampler.soxr = soxr_create(rate_in, rate_out, (unsigned) channels, &error,
+                                              &io, &quality, &runtime);
+        if (error != NULL) {
+            reader_error("Error: libsoxr cannot resample %d Hz to %d Hz: %s\n", rate_in,
+                         rate_out, error);
+            frontend_resampler.soxr = NULL;
+            return -1;
+        }
+        frontend_resampler.rate_in = rate_in;
+        frontend_resampler.rate_out = rate_out;
+        frontend_resampler.channels = channels;
+    }
+    reader->resampling = 1;
+    if (lame_set_in_samplerate(gfp, rate_out) != 0) {
+        reader_error("Unsupported sample rate: %d\n", rate_out);
+        return -1;
+    }
+    if (reader->num_samples != NUM_SAMPLES_UNKNOWN)
+        lame_set_num_samples(gfp, (unsigned long) floor((double) reader->num_samples * rate_out
+                                                        / rate_in + 0.5));
+#else
+    (void) reader;
+    (void) gfp;
+#endif
+    return 0;
+}
+
 
 
 /**
@@ -801,6 +952,7 @@ init_infile(lame_t gfp, char const *inPath)
     initPcmBuffer(&reader->pcm32, sizeof(int));
     initPcmBuffer(&reader->pcm16, sizeof(short));
     initPcmBuffer(&reader->pcmf, sizeof(float));
+    initPcmBuffer(&reader->resampled, sizeof(float));
     setSkipStartAndEnd(reader, gfp, enc_delay, enc_padding);
     {
         unsigned long n = lame_get_num_samples(gfp);
@@ -809,6 +961,7 @@ init_infile(lame_t gfp, char const *inPath)
             lame_set_num_samples(gfp, n > discard ? n - discard : 0);
         }
     }
+    reader->num_samples = lame_get_num_samples(gfp);
     if (reader->snd_file == NULL && reader->music_in == NULL) {
         close_infile(reader);
         return NULL;
@@ -818,7 +971,45 @@ init_infile(lame_t gfp, char const *inPath)
         close_infile(reader);
         return NULL;
     }
+    if (init_resampling(reader, gfp) != 0) {
+        close_infile(reader);
+        return NULL;
+    }
     return reader;
+}
+
+/**
+ * @internal
+ * @brief Prints the rates between which the frontend resamples the input.
+ *
+ * The line is the one the library prints where it resamples by itself. Where
+ * the frontend does not resample, the function prints nothing.
+ */
+void
+print_frontend_resampling(void)
+{
+#ifdef HAVE_SOXR
+    if (frontend_resampler.soxr != NULL)
+        console_printf("Resampling:  input %g kHz  output %g kHz\n",
+                       1.e-3 * frontend_resampler.rate_in, 1.e-3 * frontend_resampler.rate_out);
+#endif
+}
+
+/**
+ * @internal
+ * @brief Tells the reader that the next input file continues this one.
+ *
+ * With --nogap, the files are one stream. The frontend's resampler then
+ * keeps what it still owes at the end of this file, and the next file
+ * starts with it. Call it before the first read. Without a call, the end of
+ * the file ends the stream.
+ *
+ * @param reader  the reader of the input file.
+ */
+void
+input_continues_in_next_file(audio_reader * reader)
+{
+    reader->input_continues = 1;
 }
 
 int
@@ -887,11 +1078,12 @@ input_shorter_than_its_tag(audio_reader const * reader)
 
 /**
  * @internal
- * @brief Tells whether the open input file contains floating point samples.
+ * @brief Tells whether the reader returns floating point samples.
  *
- * The frontend reads such a file with @c get_audio_float() and encodes it with
- * @c lame_encode_buffer_ieee_float(). @c get_audio() returns -1 for such a
- * file.
+ * It does for an input file with floating point samples, and for an input
+ * that the frontend resamples. The frontend reads such an input with
+ * @c get_audio_float() and encodes it with
+ * @c lame_encode_buffer_ieee_float(). @c get_audio() returns -1 for it.
  *
  * @param reader  the reader of the input file.
  * @return nonzero for floating point samples, 0 otherwise.
@@ -899,7 +1091,7 @@ input_shorter_than_its_tag(audio_reader const * reader)
 int
 input_is_float(audio_reader const * reader)
 {
-    return reader->pcm_is_ieee_float;
+    return reader->pcm_is_ieee_float || reader->resampling;
 }
 
 /**
@@ -930,6 +1122,11 @@ close_infile(audio_reader * reader)
     freePcmBuffer(&reader->pcm32);
     freePcmBuffer(&reader->pcm16);
     freePcmBuffer(&reader->pcmf);
+    freePcmBuffer(&reader->resampled);
+#ifdef HAVE_SOXR
+    if (!reader->input_continues)
+        delete_frontend_resampler();
+#endif
     free(reader->in_id3v2_tag);
     free(reader);
 }
@@ -1091,6 +1288,10 @@ int
 get_audio(audio_reader * reader, lame_t gfp, int buffer[2][FRAME_BUFFER_SAMPLES])
 {
     frame_dest dest = { { NULL, NULL }, { NULL, NULL }, { NULL, NULL } };
+    if (reader->resampling) {
+        reader_error("Error: internal problem!\n");
+        return -1;
+    }
     dest.i[0] = buffer[0];
     dest.i[1] = buffer[1];
     return read_frame(reader, gfp, &reader->pcm32, &dest, buffer[0], buffer[1]);
@@ -1104,9 +1305,153 @@ int
 get_audio16(audio_reader * reader, lame_t gfp, short buffer[2][FRAME_BUFFER_SAMPLES])
 {
     frame_dest dest = { { NULL, NULL }, { NULL, NULL }, { NULL, NULL } };
+    if (reader->resampling) {
+        reader_error("Error: internal problem!\n");
+        return -1;
+    }
     dest.s[0] = buffer[0];
     dest.s[1] = buffer[1];
     return read_frame(reader, gfp, &reader->pcm16, &dest, buffer[0], buffer[1]);
+}
+
+#ifdef HAVE_SOXR
+/**
+ * @internal
+ * @brief Reads one frame of the input before resampling, as float samples.
+ *
+ * Integer samples are scaled so that 1.0 is full scale, the level that
+ * @c lame_encode_buffer_int() gives them. Floating point samples above full
+ * scale are counted, as @c get_audio_float() counts them.
+ *
+ * @param reader  the reader of the input file.
+ * @param gfp     the encoder instance, after @c lame_init_params().
+ * @param buffer  receives up to 1152 samples per channel.
+ * @return the number of samples per channel. 0 at the end of the input, and a
+ *         negative value on an error.
+ */
+static int
+read_source_float(audio_reader * reader, lame_t gfp, float buffer[2][FRAME_BUFFER_SAMPLES])
+{
+    frame_dest dest = { { NULL, NULL }, { NULL, NULL }, { NULL, NULL } };
+    int     ints[2][FRAME_BUFFER_SAMPLES];
+    int     n, i;
+
+    if (reader->pcm_is_ieee_float) {
+        dest.f[0] = buffer[0];
+        dest.f[1] = buffer[1];
+        n = read_frame(reader, gfp, &reader->pcmf, &dest, buffer[0], buffer[1]);
+        if (n > 0)
+            reader->num_samples_above_full_scale +=
+                count_above_full_scale(gfp, buffer[0], buffer[1], n);
+        return n;
+    }
+    dest.i[0] = ints[0];
+    dest.i[1] = ints[1];
+    n = read_frame(reader, gfp, &reader->pcm32, &dest, ints[0], ints[1]);
+    for (i = 0; i < n; ++i) {
+        buffer[0][i] = (float) ints[0][i] / INT_SAMPLE_FULL_SCALE;
+        buffer[1][i] = (float) ints[1][i] / INT_SAMPLE_FULL_SCALE;
+    }
+    return n;
+}
+
+/**
+ * @internal
+ * @brief Runs input through the frontend's resampler, and keeps its output
+ *        in the reader's buffer of resampled samples.
+ *
+ * @param reader  the reader of the input file.
+ * @param left    the first channel of the input, or NULL to end the input.
+ *                The resampler then returns all that it still owes.
+ * @param right   the second channel of the input. Not read for one channel.
+ * @param n       the number of samples per channel.
+ * @return 0, or -1 after an error message.
+ */
+static int
+resample_into_buffer(audio_reader * reader, float const *left, float const *right, size_t n)
+{
+    float   out[2][FRAME_BUFFER_SAMPLES];
+    float  *out_ch[2];
+    float const *in_ch[2];
+    size_t  done = 0, made = 0;
+
+    out_ch[0] = out[0];
+    out_ch[1] = out[1];
+    do {
+        size_t  used = 0;
+        int     kept = 0;
+        soxr_error_t error;
+
+        in_ch[0] = left == NULL ? NULL : left + done;
+        in_ch[1] = right == NULL ? NULL : right + done;
+        error = soxr_process(frontend_resampler.soxr, left == NULL ? NULL : (soxr_in_t) in_ch,
+                             n - done, &used, (soxr_out_t) out_ch, FRAME_BUFFER_SAMPLES, &made);
+        if (error != NULL) {
+            reader_error("Error: libsoxr failed to resample: %s\n", error);
+            return -1;
+        }
+        done += used;
+        if (addPcmBuffer(&reader->resampled, out[0], frontend_resampler.channels == 2 ? out[1] : NULL,
+                         (int) made, &kept) < 0) {
+            reader_error("Error: out of memory\n");
+            return -1;
+        }
+    } while (done < n || made == FRAME_BUFFER_SAMPLES || (left == NULL && made > 0));
+    return 0;
+}
+#endif
+
+/**
+ * @internal
+ * @brief Reads one frame of resampled samples.
+ *
+ * The function reads the input and runs it through the frontend's resampler
+ * until a frame is ready. At the end of the input, it ends the resampler's
+ * input and returns what is left, unless the next file continues the input
+ * (input_continues_in_next_file()).
+ *
+ * @param reader  the reader of the input file.
+ * @param gfp     the encoder instance, after @c lame_init_params().
+ * @param buffer  receives up to one frame of samples per channel.
+ * @return the number of samples per channel. 0 at the end of the input, and a
+ *         negative value on an error.
+ */
+static int
+read_resampled(audio_reader * reader, lame_t gfp, float buffer[2][FRAME_BUFFER_SAMPLES])
+{
+#ifdef HAVE_SOXR
+    int const framesize = lame_get_framesize(gfp);
+    int     n;
+
+    if (framesize < 1 || FRAME_BUFFER_SAMPLES < framesize) {
+        reader_error("Error: internal problem!\n");
+        return -1;
+    }
+    while (reader->resampled.u < framesize && !reader->source_ended) {
+        float   source[2][FRAME_BUFFER_SAMPLES];
+        int const read = read_source_float(reader, gfp, source);
+
+        if (read < 0)
+            return read;
+        if (read == 0) {
+            reader->source_ended = 1;
+            if (!reader->input_continues && resample_into_buffer(reader, NULL, NULL, 0) != 0)
+                return -1;
+        }
+        else if (resample_into_buffer(reader, source[0], source[1], (size_t) read) != 0)
+            return -1;
+    }
+    n = takePcmBuffer(&reader->resampled, buffer[0], buffer[1], reader->resampled.u, framesize);
+    if (lame_get_num_channels(gfp) == 1)
+        memset(buffer[1], 0, (size_t) n * sizeof(buffer[1][0]));
+    return n;
+#else
+    (void) reader;
+    (void) gfp;
+    (void) buffer;
+    reader_error("Error: internal problem!\n");
+    return -1;
+#endif
 }
 
 /**
@@ -1116,7 +1461,9 @@ get_audio16(audio_reader * reader, lame_t gfp, short buffer[2][FRAME_BUFFER_SAMP
  * It works like @c get_audio(), which reads integer samples. The samples are
  * not converted: 1.0 is full scale, as @c lame_encode_buffer_ieee_float()
  * expects. The function counts the samples that are above full scale after
- * scaling. @c samples_above_full_scale() returns this count.
+ * scaling. @c samples_above_full_scale() returns this count. Where the
+ * frontend resamples the input, the samples are the resampled ones, and the
+ * count covers the input before resampling.
  *
  * @param reader  the reader of the input file.
  * @param gfp     the encoder instance, after @c lame_init_params().
@@ -1130,6 +1477,8 @@ get_audio_float(audio_reader * reader, lame_t gfp, float buffer[2][FRAME_BUFFER_
     frame_dest dest = { { NULL, NULL }, { NULL, NULL }, { NULL, NULL } };
     int     n;
 
+    if (reader->resampling)
+        return read_resampled(reader, gfp, buffer);
     dest.f[0] = buffer[0];
     dest.f[1] = buffer[1];
     n = read_frame(reader, gfp, &reader->pcmf, &dest, buffer[0], buffer[1]);
@@ -1216,14 +1565,14 @@ whole_frame_samples(audio_reader * reader, int samples_read, int num_channels)
  * left. LAME takes input of any length, but the frame analyzer gets out of
  * step if a read returns more than one frame.
  *
- * @param reader         the reader of the input file.
- * @param gfp            the encoder.
+ * @param reader         the reader of the input file, with the input's sample
+ *                       count.
  * @param framesize      the samples per channel of one frame.
  * @param input_is_mpeg  whether the input is MPEG audio.
  * @return the number of samples per channel to read.
  */
 static int
-frame_read_limit(audio_reader const * reader, lame_t gfp, int framesize, int input_is_mpeg)
+frame_read_limit(audio_reader const * reader, int framesize, int input_is_mpeg)
 {
     int     samples_to_read = framesize;
 
@@ -1239,7 +1588,7 @@ frame_read_limit(audio_reader const * reader, lame_t gfp, int framesize, int inp
             tmp_num_samples = frontend_config.decoder.mp3input_data.nsamp;
         }
         else {
-            tmp_num_samples = lame_get_num_samples(gfp);
+            tmp_num_samples = reader->num_samples;
         }
         if (reader->num_samples_read < tmp_num_samples) {
             remaining = tmp_num_samples - reader->num_samples_read;
@@ -1375,7 +1724,7 @@ get_audio_common(audio_reader * reader, lame_t gfp, frame_dest const *dest)
         return -1;
     }
 
-    samples_to_read = frame_read_limit(reader, gfp, framesize, input_is_mpeg);
+    samples_to_read = frame_read_limit(reader, framesize, input_is_mpeg);
 
     if (input_is_mpeg)
         samples_read = read_samples_mp3(reader, dest);

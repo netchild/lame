@@ -59,6 +59,8 @@ unsigned long samples_above_full_scale(audio_reader const * reader);
 int     input_ends_inside_a_frame(audio_reader const * reader);
 int     input_shorter_than_its_tag(audio_reader const * reader);
 int     input_is_float(audio_reader const * reader);
+void    input_continues_in_next_file(audio_reader * reader);
+void    print_frontend_resampling(void);
 void    close_infile(audio_reader * reader);
 int     get_audio(audio_reader * reader, lame_t gfp, int buffer[2][FRAME_BUFFER_SAMPLES]);
 int     get_audio16(audio_reader * reader, lame_t gfp, short buffer[2][FRAME_BUFFER_SAMPLES]);

@@ -295,6 +295,7 @@ lame_main(lame_t gf, int argc, char **argv)
     }
 
     lame_print_config(gf); /* print useful information about options being used */
+    print_frontend_resampling();
 
     if (frontend_config.ui_config.update_interval < 0.)
         frontend_config.ui_config.update_interval = 2.;

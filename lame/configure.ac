@@ -755,6 +755,7 @@ else
 		AC_MSG_ERROR([no, libsoxr not found; install it, or configure with --disable-soxr to build a LAME that does not resample])
 	fi
 fi
+AM_CONDITIONAL(WITH_SOXR, test "${soxr_state}" = "yes")
 
 AC_MSG_CHECKING(if the lame frontend should be build)
 AC_ARG_ENABLE(frontend,

@@ -20,7 +20,7 @@ SH_LOG_COMPILER = $(SHELL)
 if ENABLE_UNIT_TESTS
 
 check_PROGRAMS = test_sanity test_get_audio_aiff test_get_audio_wav \
-	test_get_audio_float test_get_audio_truncated \
+	test_get_audio_float test_get_audio_truncated test_frontend_resample \
 	test_parse_pathlen test_encode_error_text test_classify_suffix \
 	test_merge_argv \
 	test_id3tag test_id3tag_alloc test_parse_id3 test_encode_nonfinite \
@@ -59,7 +59,8 @@ TESTS += test_pkgconfig.sh
 # times --preserve-modtime gives an output whose writing failed, the exit
 # status for an output whose end could not be written, the ReplayGain
 # frames at the largest ID3v2 padding, an MP3 shorter than the delay
-# and padding in its LAME tag, and album art read from a pipe.
+# and padding in its LAME tag, album art read from a pipe, and the rates the
+# frontend resamples to.
 # These drive the built lame binary rather
 # than the library, so they need the source root for the test input as well as
 # the build root for the binary; both are exported below. They run only where
@@ -78,6 +79,7 @@ TESTS += test_output_complete.sh
 TESTS += test_replaygain_pad_max.sh
 TESTS += test_short_mp3.sh
 TESTS += test_albumart_pipe.sh
+TESTS += test_resample_rates.sh
 endif
 # The exit status of mp3rtp. It skips where mp3rtp is not built.
 if HAVE_SOCKETS
@@ -109,6 +111,17 @@ AM_TESTS_ENVIRONMENT += \
 	abs_top_srcdir='$(abs_top_srcdir)'; export abs_top_srcdir; \
 	PKG_CONFIG='$(PKG_CONFIG)'; export PKG_CONFIG;
 
+# The frontend resamples with libsoxr where configure found it. The tests that
+# compile the frontend's reader in link it then, and the shell tests learn
+# from with_soxr which behaviour to expect.
+if WITH_SOXR
+FRONTEND_SOXR_LIBS = $(soxr_LIBS)
+AM_TESTS_ENVIRONMENT += with_soxr=yes; export with_soxr;
+else
+FRONTEND_SOXR_LIBS =
+AM_TESTS_ENVIRONMENT += with_soxr=no; export with_soxr;
+endif
+
 test_sanity_SOURCES = test_sanity.c
 test_sanity_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS)
 test_sanity_LDADD = $(CMOCKA_LIBS)
@@ -128,9 +141,12 @@ test_get_audio_aiff_LDFLAGS = -Wl,--wrap=fread
 # --with-fileio=sndfile the file calls libsndfile directly. SNDFILE_LIBS is
 # empty for the default backend, so this costs nothing there. The compile side
 # already works, because SNDFILE_CFLAGS reaches every target through INCLUDES.
+# The same holds for libsoxr, which the frontend calls to resample; its
+# libraries are named below, empty in a build without it. The reader also
+# calls floor(), so the maths library is named as well.
 test_get_audio_aiff_LDADD = $(CMOCKA_LIBS) \
 	$(top_builddir)/libmp3lame/libmp3lame.la \
-	$(SNDFILE_LIBS)
+	$(SNDFILE_LIBS) $(FRONTEND_SOXR_LIBS) -lm
 
 # The WAVE header parser is static in the same file, so the same arrangement
 # applies - minus the fread wrapper, which exists for an AIFF chunk loop this
@@ -143,7 +159,7 @@ test_get_audio_wav_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
 	-I$(top_builddir)
 test_get_audio_wav_LDADD = $(CMOCKA_LIBS) \
 	$(top_builddir)/libmp3lame/libmp3lame.la \
-	$(SNDFILE_LIBS)
+	$(SNDFILE_LIBS) $(FRONTEND_SOXR_LIBS) -lm
 
 # The floating point reader's helpers are static in the same file, so the same
 # arrangement again. The file tests drive the frontend's own reader, which
@@ -156,7 +172,7 @@ test_get_audio_float_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
 	-I$(top_builddir)
 test_get_audio_float_LDADD = $(CMOCKA_LIBS) \
 	$(top_builddir)/libmp3lame/libmp3lame.la \
-	$(SNDFILE_LIBS)
+	$(SNDFILE_LIBS) $(FRONTEND_SOXR_LIBS) -lm
 
 # An input that ends inside a sample frame, through both readers: the same
 # arrangement as the floating point reader's test.
@@ -168,7 +184,19 @@ test_get_audio_truncated_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
 	-I$(top_builddir)
 test_get_audio_truncated_LDADD = $(CMOCKA_LIBS) \
 	$(top_builddir)/libmp3lame/libmp3lame.la \
-	$(SNDFILE_LIBS)
+	$(SNDFILE_LIBS) $(FRONTEND_SOXR_LIBS) -lm
+
+# The frontend's own resampling, through the reader as lame uses it: the same
+# arrangement again.
+test_frontend_resample_SOURCES = test_frontend_resample.c test_stubs.c
+test_frontend_resample_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
+	-I$(top_srcdir)/frontend \
+	-I$(top_srcdir)/libmp3lame \
+	-I$(top_srcdir)/include \
+	-I$(top_builddir)
+test_frontend_resample_LDADD = $(CMOCKA_LIBS) \
+	$(top_builddir)/libmp3lame/libmp3lame.la \
+	$(SNDFILE_LIBS) $(FRONTEND_SOXR_LIBS) -lm
 
 # The positional-filename length guard set_path_arg() lives in
 # frontend/parse.c and is static, so the test compiles that file in directly;
@@ -644,4 +672,4 @@ EXTRA_DIST += test_exit_status.sh test_swap_channel.sh test_pipe_length.sh test_
 	test_preset_range.sh test_nogap_files.sh test_brhist_cbr.sh \
 	test_nogap_failures.sh test_decode_swap.sh test_preserve_modtime.sh \
 	test_output_complete.sh test_replaygain_pad_max.sh test_short_mp3.sh \
-	test_albumart_pipe.sh
+	test_albumart_pipe.sh test_resample_rates.sh
