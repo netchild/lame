@@ -1,7 +1,7 @@
 # maintainer/analyze-msvc.ps1 baseline: file, code, number of lines, reason
 ACM/ACM.cpp C6031 1 lstrcpynA() returns its destination; there is nothing to check
 frontend/get_audio.c C28199 1 the loop reads only the samples that the reader returned as written
-frontend/get_audio.c C6001 3 each read is of entries that the code before wrote: the samples read, a row address only, the count put_audio16() filled
+frontend/get_audio.c C6001 5 each read is of entries that the code before wrote: the samples read, a row address only, the count put_audio16() filled, the samples soxr_process() made
 frontend/get_audio.c C6262 1 a large frame on the main thread, kept on purpose
 frontend/lame_main.c C6262 2 large frames on the main thread, kept on purpose; the deepest chain is 313 KB of the 1 MB stack
 frontend/lametime.c C6031 1 _setmode() fails only for an invalid descriptor or mode, and the stream is open
@@ -18,7 +18,6 @@ libmp3lame/id3tag.c C6386 1 the length is 2 plus the span, which covers all four
 libmp3lame/psymodel.c C6262 2 large frames, kept on purpose: the heap would cost an allocation per call
 libmp3lame/psymodel.c C6386 1 the same bounds compute the count and drive the writes
 libmp3lame/takehiro.c C6385 1 2 <= i <= 576 is asserted on the line above, and bv_scf has 576 entries
-libmp3lame/util.c C6385 1 i + num_used stays below BLACKSIZE by construction
 libmp3lame/VbrTag.c C6054 1 strncmp() with a length of 3 needs no terminator
 libmp3lame/version.c C6326 1 switch (sizeof(void *)) is constant per platform on purpose
 test/clients/acm_test.cpp C6320 1 the test reports a fault of the codec instead of ending with it

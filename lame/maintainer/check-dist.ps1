@@ -40,6 +40,9 @@
   See -Mpg123Dir.
 .PARAMETER DShowBaseClassesDir
   See -Mpg123Dir.
+.PARAMETER SoxrDir
+  See -Mpg123Dir. Every cell but the two nosoxr ones needs libsoxr, so without
+  this option those are the only cells that build.
 .PARAMETER Arch
   MSBuild platforms, passed through to gen-build-matrix.ps1.
 
@@ -57,6 +60,7 @@ param(
 	[string]$LibsndfileDir,
 	[string]$GtkDir,
 	[string]$DShowBaseClassesDir,
+	[string]$SoxrDir,
 	[string]$Arch
 )
 
@@ -206,6 +210,7 @@ if (-not (Test-Path -LiteralPath $gen)) {
 	if ($LibsndfileDir) { $genArgs.LibsndfileDir = $LibsndfileDir }
 	if ($GtkDir) { $genArgs.GtkDir = $GtkDir }
 	if ($DShowBaseClassesDir) { $genArgs.DShowBaseClassesDir = $DShowBaseClassesDir }
+	if ($SoxrDir) { $genArgs.SoxrDir = $SoxrDir }
 	if ($Arch)   { $genArgs.Arch = $Arch }
 	if ($Quick)  { $genArgs.Config = "Release"; $genArgs.Arch = "x64" }
 	$genLog = Join-Path $TargetDir "matrix-gen.log"

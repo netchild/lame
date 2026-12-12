@@ -1,0 +1,39 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="UserMacros">
+    <!-- libsoxr configuration. LAME resamples with libsoxr and cannot
+         resample without it, so it is on by default; set HaveSoxr to false
+         to build without resampling. SoxrPath holds include\soxr.h and the
+         static libraries lib\soxr.lib (/MT) and lib\soxrd.lib (/MTd), as
+         maintainer\build-soxr.ps1 lays them out. The paths below supply
+         their own separator, so that SoxrPath can be quoted against spaces. -->
+    <HaveSoxr Condition="'$(HaveSoxr)' == ''">true</HaveSoxr>
+    <SoxrPath Condition="'$(SoxrPath)' == ''">.\soxr\$(Platform)</SoxrPath>
+    <SoxrLib Condition="'$(Configuration)' == 'Debug'">soxrd.lib</SoxrLib>
+    <SoxrLib Condition="'$(Configuration)' != 'Debug'">soxr.lib</SoxrLib>
+  </PropertyGroup>
+  <ItemGroup>
+    <BuildMacro Include="HaveSoxr">
+      <Value>$(HaveSoxr)</Value>
+    </BuildMacro>
+    <BuildMacro Include="SoxrPath">
+      <Value>$(SoxrPath)</Value>
+    </BuildMacro>
+  </ItemGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <PreprocessorDefinitions Condition="'$(HaveSoxr)' == 'true'">HAVE_SOXR;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories Condition="'$(HaveSoxr)' == 'true'">$(SoxrPath)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories Condition="'$(HaveSoxr)' == 'true'">$(SoxrPath)\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies Condition="'$(HaveSoxr)' == 'true'">$(SoxrLib);%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <!-- A build that expects libsoxr stops before compiling when it is not
+       laid out, and says how to get it. -->
+  <Target Name="CheckSoxr" BeforeTargets="PrepareForBuild"
+          Condition="'$(HaveSoxr)' == 'true' And !Exists('$(SoxrPath)\include\soxr.h')">
+    <Error Text="libsoxr not found in $(SoxrPath). Build it with maintainer\build-soxr.ps1, or build without resampling with /p:HaveSoxr=false." />
+  </Target>
+</Project>

@@ -208,6 +208,7 @@ done
 
 have_mpg123=unknown
 have_sndfile=unknown
+have_soxr=unknown
 have_gtk=unknown
 if [ -n "$pkgconf" ]; then
 	if "$pkgconf" --exists libmpg123 2>/dev/null; then
@@ -219,6 +220,12 @@ if [ -n "$pkgconf" ]; then
 		have_sndfile=yes
 	else
 		have_sndfile=no
+	fi
+	# The version configure.ac asks for: PKG_CHECK_MODULES([soxr], [soxr >= 0.1.3]).
+	if "$pkgconf" --exists 'soxr >= 0.1.3' 2>/dev/null; then
+		have_soxr=yes
+	else
+		have_soxr=no
 	fi
 	# Ask exactly what configure.ac asks - PKG_CHECK_MODULES([GTK],
 	# [gtk4 >= 4.10]) - so a GTK 4 too old to build the analyzer is reported
@@ -275,6 +282,11 @@ if [ "$have_sndfile" = no ]; then
 	echo "$prog: WARNING: libsndfile not found via $pkgconf - the sndfile cell" >&2
 	echo "$prog:          will be skipped." >&2
 fi
+if [ "$have_soxr" = no ]; then
+	echo "$prog: WARNING: libsoxr >= 0.1.3 not found via $pkgconf - every cell" >&2
+	echo "$prog:          but nosoxr will be skipped, because configure fails" >&2
+	echo "$prog:          without it unless --disable-soxr is given." >&2
+fi
 if [ "$have_gtk" = no ]; then
 	echo "$prog: WARNING: GTK 4 >= 4.10 not found via $pkgconf - the mp3x cell" >&2
 	echo "$prog:          will be skipped, so the analyzer frontend is not built" >&2
@@ -303,6 +315,8 @@ fi
 #             mp3rtp.c, and where test_mp3rtp_status.sh runs instead of skipping
 # nodecoder   flip the mpg123 decoder off (the only cell not needing libmpg123)
 # sndfile     flip file I/O to libsndfile instead of the builtin reader
+# nosoxr      flip libsoxr off, so neither the library nor the frontends
+#             resample (the only cell not needing libsoxr)
 # noanalyzer  flip the analyzer hooks off (NOANALYSIS)
 # static      flip to a static-only build (no shared lib, no dyn frontends)
 # libonly     flip the frontends off, library only
@@ -337,6 +351,7 @@ full|--enable-dynamic-frontends --enable-mp3rtp
 nodecoder|--enable-dynamic-frontends --disable-decoder
 nodecstrict|--enable-dynamic-frontends --disable-decoder --enable-maintainer-mode
 sndfile|--enable-dynamic-frontends --with-fileio=sndfile
+nosoxr|--enable-dynamic-frontends --disable-soxr
 noanalyzer|--enable-dynamic-frontends --disable-analyzer-hooks
 static|--disable-shared --enable-static
 libonly|--disable-frontend
@@ -369,6 +384,18 @@ cell_needs_sndfile() {
 			;;
 		*)
 			return 1
+			;;
+	esac
+}
+
+# A cell needs libsoxr unless it disables it.
+cell_needs_soxr() {
+	case " $1 " in
+		*" --disable-soxr "*)
+			return 1
+			;;
+		*)
+			return 0
 			;;
 	esac
 }
@@ -429,6 +456,7 @@ info="$master_abs/matrix-info.txt"
 	echo "extra   =${extra_suffix:- (none)}"
 	echo "libmpg123 present  = $have_mpg123"
 	echo "libsndfile present = $have_sndfile"
+	echo "libsoxr present    = $have_soxr"
 	echo "GTK 4 (>= 4.10)    = $have_gtk"
 	echo "alpha version      = $have_alpha"
 	echo "compilers:"
@@ -454,6 +482,8 @@ for d in $detected; do
 			skip_reason="libmpg123 missing"
 		elif cell_needs_sndfile "$args" && [ "$have_sndfile" = no ]; then
 			skip_reason="libsndfile missing"
+		elif cell_needs_soxr "$args" && [ "$have_soxr" = no ]; then
+			skip_reason="libsoxr >= 0.1.3 missing"
 		elif cell_needs_gtk "$args" && [ "$have_gtk" = no ]; then
 			skip_reason="GTK 4 >= 4.10 missing"
 		elif cell_needs_automake "$args" && [ "$have_automake" = no ]; then
@@ -568,6 +598,10 @@ fi
 if [ "$have_sndfile" = no ]; then
 	echo
 	echo "NOTE: libsndfile not found - the sndfile cell was skipped."
+fi
+if [ "$have_soxr" = no ]; then
+	echo
+	echo "NOTE: libsoxr not found - every cell but nosoxr was skipped."
 fi
 if [ "$have_automake" = no ]; then
 	echo

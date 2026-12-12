@@ -35,4 +35,5 @@ EXTRA_DIST = \
 	vs_libmp3lame.vcxproj \
 	vs_libmp3lame.vcxproj.filters \
 	vs_libmpg123_config.props \
-	vs_libsndfile_config.props
+	vs_libsndfile_config.props \
+	vs_libsoxr_config.props

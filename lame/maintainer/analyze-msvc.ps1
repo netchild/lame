@@ -223,7 +223,7 @@ foreach ($u in $units) {
 		if ($sdk.Count -eq 0 -and $path.StartsWith($Tree + "\", [System.StringComparison]::OrdinalIgnoreCase)) {
 			$rel = $path.Substring($Tree.Length + 1).Replace('\', '/')
 		}
-		if (-not $rel -or $rel -match '^(vc_solution/(gtk4|mpg123|libsndfile)/|ACM/tinyxml/)') {
+		if (-not $rel -or $rel -match '^(vc_solution/(gtk4|mpg123|libsndfile|soxr)/|ACM/tinyxml/)') {
 			$external++
 			continue
 		}

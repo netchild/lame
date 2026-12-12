@@ -24,6 +24,11 @@
   setup-windows-deps.ps1 lays them out), or wherever a -<name>Dir override
   points; a missing one just drops its cell.
 
+  libsoxr is not optional: every cell needs it for its platform except the two
+  nosoxr cells, which build without it. It is looked for under
+  vc_solution\soxr (where build-soxr.ps1 lays it out), or under -SoxrDir. A
+  cell whose platform has none is skipped and listed as skipped.
+
   See doc\maintainer-build-matrix.md for prerequisites and the POSIX
   counterpart (gen-build-matrix.sh).
 
@@ -41,6 +46,10 @@
   libsndfile folder with one subfolder per platform (Win32, x64), each with
   lib\sndfile.lib, overriding the default vc_solution\libsndfile; enables the
   libsndfile cells.
+.PARAMETER SoxrDir
+  libsoxr folder with one subfolder per platform (Win32, x64), each with
+  include\soxr.h, lib\soxr.lib and lib\soxrd.lib, overriding the default
+  vc_solution\soxr.
 .PARAMETER GtkDir
   GTK 4 install prefix with lib\gtk-4.lib (a gvsbuild tree), overriding the
   default vc_solution\gtk4\x64; enables the mp3x analyzer cell.
@@ -59,6 +68,7 @@ param(
 	[string]$VsPath,
 	[string]$Mpg123Dir,
 	[string]$LibsndfileDir,
+	[string]$SoxrDir,
 	[string]$GtkDir,
 	[string]$DShowBaseClassesDir,
 	[string]$Config        = "Release,Debug",
@@ -153,6 +163,16 @@ function Dep-Root($override, $default) {
 }
 $mpg123Root  = Dep-Root $Mpg123Dir (Join-Path $vcsol "mpg123")
 $sndfileRoot = Dep-Root $LibsndfileDir (Join-Path $vcsol "libsndfile")
+$soxrRoot    = Dep-Root $SoxrDir (Join-Path $vcsol "soxr")
+
+# libsoxr per platform: the header and both static libraries, Release and Debug.
+function Soxr-Missing($plat) {
+	foreach ($f in @("include\soxr.h", "lib\soxr.lib", "lib\soxrd.lib")) {
+		$m = Join-Path $soxrRoot "$plat\$f"
+		if (-not (Test-Path $m)) { return $m }
+	}
+	return ""
+}
 
 # mpg123: both builds generate the import library from the shipped .def - the
 # MSBuild projects into their own $(IntDir), nmake into its output directory -
@@ -185,6 +205,7 @@ $info = Join-Path $master "matrix-info.txt"
 	"solution = $sln"
 	"mpg123     = $(if ($mpg123) { $mpg123 } else { '(none - decoder cells skipped)' })"
 	"libsndfile = $(if ($sndfile) { $sndfile } else { '(none - libsndfile cells skipped)' })"
+	"libsoxr    = $soxrRoot (Win32: $(if (Soxr-Missing 'Win32') { 'none' } else { 'yes' }), x64: $(if (Soxr-Missing 'x64') { 'none' } else { 'yes' }))"
 	"gtk4       = $(if ($gtk) { $gtk } else { '(none - mp3x cells skipped)' })"
 	"baseclasses = $(if ($baseCls) { $baseCls } else { '(none - DirectShow cell skipped)' })"
 	"config   = $Config"
@@ -192,7 +213,9 @@ $info = Join-Path $master "matrix-info.txt"
 	"cells:"
 ) | Set-Content -Encoding ASCII $info
 
-$cells = @()   # each: @{ Name; Cmd }
+# each: @{ Name; Plat; Cmd } - Plat is the platform the cell builds, which
+# decides the libsoxr it needs; NoSoxr = $true marks a cell built without it.
+$cells = @()
 
 # --- nmake cells (out-of-tree, 32-bit) --------------------------------------
 #
@@ -203,12 +226,13 @@ $cells = @()   # each: @{ Name; Cmd }
 
 $nmakeCommon = "call `"$vcvars`" x86`r`ncd /d `"%~dp0`"`r`nnmake /nologo /f `"$SrcDir\Makefile.MSVC`" srcdir=`"$SrcDir`" ASM=NO"
 
-$cells += @{ Name = "nmake-default"; Cmd = "$nmakeCommon SNDFILE=NO all" }
+$cells += @{ Name = "nmake-default"; Plat = "Win32"; Cmd = "$nmakeCommon SNDFILE=NO all" }
+$cells += @{ Name = "nmake-nosoxr"; Plat = "Win32"; NoSoxr = $true; Cmd = "$nmakeCommon SNDFILE=NO SOXR=NO all" }
 if ($mpg123) {
-	$cells += @{ Name = "nmake-mpg123"; Cmd = "$nmakeCommon SNDFILE=NO MPG123=YES MPG123_DIR=`"$mpg123`" all" }
+	$cells += @{ Name = "nmake-mpg123"; Plat = "Win32"; Cmd = "$nmakeCommon SNDFILE=NO MPG123=YES MPG123_DIR=`"$mpg123`" all" }
 }
 if ($sndfile) {
-	$cells += @{ Name = "nmake-sndfile"; Cmd = "$nmakeCommon SNDFILE=YES SNDFILE_DIR=`"$sndfile`" all" }
+	$cells += @{ Name = "nmake-sndfile"; Plat = "Win32"; Cmd = "$nmakeCommon SNDFILE=YES SNDFILE_DIR=`"$sndfile`" all" }
 }
 # No nmake mp3x cell: Makefile.MSVC is 32-bit and GTK 4 is published for x64
 # only, so the analyzer is an MSBuild-only target on Windows.
@@ -230,7 +254,7 @@ $archs   = @($Arch.Split(",")   | ForEach-Object { $_.Trim() } | Where-Object { 
 foreach ($c in $configs) {
 	foreach ($a in $archs) {
 		$plat = To-Platform $a
-		$cells += @{ Name = "msbuild-$c-$a"
+		$cells += @{ Name = "msbuild-$c-$a"; Plat = $plat
 			Cmd = "cd /d `"%~dp0`"`r`n`"$msbuild`" `"$sln`" /nologo /m /t:Rebuild /p:Configuration=$c /p:Platform=$plat /p:OutDirBase=%~dp0bin\ /p:IntDirBase=%~dp0obj\" }
 	}
 }
@@ -251,16 +275,18 @@ $msbDirs = "/p:OutDirBase=%~dp0bin\ /p:IntDirBase=%~dp0obj\"
 # other, so a gate that does not fire has to say so - reporting the nmake probe
 # alone would leave the run claiming a library it did not build a cell for.
 $msbSkipped = @()
+$cells += @{ Name = "msbuild-$c0-$a0-nosoxr"; Plat = $p0; NoSoxr = $true
+	Cmd = "$msbBase /p:HaveSoxr=false $msbDirs" }
 $mpg123Marker = Join-Path $mpg123Root "$p0\libmpg123-0.def"
 if ((Test-Path (Join-Path $mpg123Root "$p0\mpg123.h")) -and (Test-Path $mpg123Marker)) {
-	$cells += @{ Name = "msbuild-$c0-$a0-mpg123"
+	$cells += @{ Name = "msbuild-$c0-$a0-mpg123"; Plat = $p0
 		Cmd = "$msbBase /p:HaveMpg123=true /p:Mpg123Path=`"$mpg123Root\$p0`" $msbDirs" }
 } else {
 	$msbSkipped += "mpg123 (decoder) for $p0 - no $mpg123Marker"
 }
 $sndfileMarker = Join-Path $sndfileRoot "$p0\lib\sndfile.lib"
 if (Test-Path $sndfileMarker) {
-	$cells += @{ Name = "msbuild-$c0-$a0-sndfile"
+	$cells += @{ Name = "msbuild-$c0-$a0-sndfile"; Plat = $p0
 		Cmd = "$msbBase /p:HaveLibsndfile=true /p:LibsndfilePath=`"$sndfileRoot\$p0\\`" $msbDirs" }
 } else {
 	$msbSkipped += "libsndfile for $p0 - no $sndfileMarker"
@@ -269,7 +295,7 @@ if ($gtk) {
 	# The analyzer builds x64 only - the published GTK 4 for MSVC is x64 - and
 	# is not selected in the solution, so build its project directly with GTK
 	# enabled and its prefix passed through.
-	$cells += @{ Name = "msbuild-Release-x64-mp3x"
+	$cells += @{ Name = "msbuild-Release-x64-mp3x"; Plat = "x64"
 		# No trailing separator on Gtk4Path: quoted, it would escape the
 		# closing quote and MSBuild would receive no usable value at all.
 		Cmd = "cd /d `"%~dp0`"`r`n`"$msbuild`" `"$mp3x`" /nologo /m /t:Rebuild /p:Configuration=Release /p:Platform=x64 /p:HaveGtk=true /p:Gtk4Path=`"$gtk`" $msbDirs" }
@@ -299,7 +325,7 @@ $dshowTest = "`"$binDir\lame_dshow_test.exe`""
 $bladeTest = "`"$binDir\lame_blade_test.exe`""
 
 if ($clientsSln) {
-	$cells += @{ Name = "msbuild-Release-Win32-clients"
+	$cells += @{ Name = "msbuild-Release-Win32-clients"; Plat = "Win32"
 		Cmd = "cd /d `"%~dp0`"`r`n`"$msbuild`" `"$clientsSln`" /nologo /m /t:Rebuild /p:Configuration=Release /p:Platform=Win32 $msbDirs`r`nif errorlevel 1 exit /b 1`r`n$smokeCmd -Path `"%~dp0bin`" -Require acm`r`nif errorlevel 1 exit /b 1`r`n$acmTest`r`nif errorlevel 1 exit /b 1`r`n$dshowTest`r`nif errorlevel 1 exit /b 1`r`n$bladeTest" }
 } else {
 	$msbSkipped += "the client components - no clients solution under vc_solution\"
@@ -310,7 +336,7 @@ if ($clientsSln) {
 # the cell fails if one is there, because the runs would then prove nothing.
 $mpg123Win32Marker = Join-Path $mpg123Root "Win32\libmpg123-0.def"
 if ($clientsSln -and (Test-Path (Join-Path $mpg123Root "Win32\mpg123.h")) -and (Test-Path $mpg123Win32Marker)) {
-	$cells += @{ Name = "msbuild-Release-Win32-clients-mpg123"
+	$cells += @{ Name = "msbuild-Release-Win32-clients-mpg123"; Plat = "Win32"
 		Cmd = "cd /d `"%~dp0`"`r`n`"$msbuild`" `"$clientsSln`" /nologo /m /t:Rebuild /p:Configuration=Release /p:Platform=Win32 /p:HaveMpg123=true /p:Mpg123Path=`"$mpg123Root\Win32`" $msbDirs`r`nif errorlevel 1 exit /b 1`r`nif exist `"$binDir\libmpg123-0.dll`" (echo libmpg123-0.dll is beside the clients & exit /b 1)`r`n$smokeCmd -Path `"%~dp0bin`" -Require acm`r`nif errorlevel 1 exit /b 1`r`n$acmTest`r`nif errorlevel 1 exit /b 1`r`n$dshowTest`r`nif errorlevel 1 exit /b 1`r`n$bladeTest" }
 } elseif ($clientsSln) {
 	$msbSkipped += "the client components with mpg123 (decoder) - no $mpg123Win32Marker"
@@ -318,7 +344,7 @@ if ($clientsSln -and (Test-Path (Join-Path $mpg123Root "Win32\mpg123.h")) -and (
 
 if ($baseCls -and $clientsSln) {
 	# No trailing separator on the path, for the reason the GTK cell above gives.
-	$cells += @{ Name = "msbuild-Release-Win32-dshow"
+	$cells += @{ Name = "msbuild-Release-Win32-dshow"; Plat = "Win32"
 		Cmd = "cd /d `"%~dp0`"`r`n`"$msbuild`" `"$dshow`" /nologo /m /t:Rebuild /p:Configuration=Release /p:Platform=Win32 /p:HaveDShowBaseClasses=true /p:DShowBaseClassesPath=`"$baseCls`" $msbDirs`r`nif errorlevel 1 exit /b 1`r`n`"$msbuild`" `"$dshowTestProj`" /nologo /m /t:Rebuild /p:Configuration=Release /p:Platform=Win32 $msbDirs`r`nif errorlevel 1 exit /b 1`r`n$smokeCmd -Path `"%~dp0bin`" -Require dshow`r`nif errorlevel 1 exit /b 1`r`n$dshowTest --require" }
 } elseif ($clientsSln) {
 	$msbSkipped += "the DirectShow filter - no base class sources (streams.h) under vc_solution\baseclasses"
@@ -334,13 +360,32 @@ $bladeDll = Join-Path $SrcDir "vc_solution\vs_lame_enc_dll.vcxproj"
 $bladeTestProj = Join-Path $SrcDir "vc_solution\vs_lame_blade_test.vcxproj"
 foreach ($bladeArch in @("Win32", "x64")) {
 	$bt = "`"%~dp0bin\$bladeArch\Release\lame_blade_test.exe`""
-	$cells += @{ Name = "msbuild-Release-$bladeArch-blade"
+	$cells += @{ Name = "msbuild-Release-$bladeArch-blade"; Plat = $bladeArch
 		Cmd = "cd /d `"%~dp0`"`r`n`"$msbuild`" `"$bladeDll`" /nologo /m /t:Rebuild /p:Configuration=Release /p:Platform=$bladeArch $msbDirs`r`nif errorlevel 1 exit /b 1`r`n`"$msbuild`" `"$bladeTestProj`" /nologo /m /t:Rebuild /p:Configuration=Release /p:Platform=$bladeArch $msbDirs`r`nif errorlevel 1 exit /b 1`r`n$smokeCmd -Path `"%~dp0bin\$bladeArch\Release`" -Require lame_enc`r`nif errorlevel 1 exit /b 1`r`n$bt --require" }
 }
 
 # --- emit cell build.cmd files ----------------------------------------------
 
+# A cell that needs libsoxr gets the folder for its platform through the
+# environment: Makefile.MSVC reads SOXR_DIR and vs_libsoxr_config.props reads
+# SoxrPath, and each uses its own default only when the variable is empty. So one
+# line covers every command in the cell, including cells that build more than
+# one project. A cell whose platform has no libsoxr is not generated.
+$soxrSkipped = @()
+$generated = 0
 foreach ($cell in $cells) {
+	$soxrLines = @()
+	if (-not $cell.NoSoxr) {
+		$missing = Soxr-Missing $cell.Plat
+		if ($missing) {
+			$soxrSkipped += "$($cell.Name) - no $missing"
+			continue
+		}
+		$soxrLines = @(
+			"set SOXR_DIR=$soxrRoot\Win32"
+			"set SoxrPath=$soxrRoot\$($cell.Plat)"
+		)
+	}
 	$cdir = Join-Path $master $cell.Name
 	New-Item -ItemType Directory -Force $cdir | Out-Null
 	$bc = Join-Path $cdir "build.cmd"
@@ -348,10 +393,11 @@ foreach ($cell in $cells) {
 		"@echo off"
 		"rem Auto-generated by gen-build-matrix.ps1 - DO NOT EDIT BY HAND."
 		"rem cell: $($cell.Name)"
-		$cell.Cmd
-	) -join "`r`n" | Set-Content -Encoding ASCII $bc
+	) + $soxrLines + @($cell.Cmd) -join "`r`n" | Set-Content -Encoding ASCII $bc
 	Add-Content -Encoding ASCII $info "  [gen]  $($cell.Name)"
+	$generated++
 }
+$msbSkipped += $soxrSkipped
 
 # The console notice scrolls away; this file is what anyone reads afterwards, so
 # the cells that were NOT generated belong in it beside the ones that were.
@@ -401,7 +447,7 @@ exit 0
 
 # --- report -----------------------------------------------------------------
 
-Write-Host "Generated $($cells.Count) build cell(s) under: $master"
+Write-Host "Generated $generated build cell(s) under: $master"
 Write-Host "Driver: $driver"
 Write-Host "Matrix info: $info"
 $absent = @()
@@ -414,11 +460,12 @@ if ($absent.Count -gt 0) {
 }
 if ($msbSkipped.Count -gt 0) {
 	Write-Host ""
-	Write-Host "NOTE: MSBuild cells skipped, the library is not laid out for that platform:"
+	Write-Host "NOTE: cells skipped, the library is not laid out for that platform:"
 	foreach ($s in $msbSkipped) { Write-Host "        $s" }
 }
 if ($absent.Count -gt 0 -or $msbSkipped.Count -gt 0) {
-	Write-Host "      Lay them out with setup-windows-deps.ps1 or pass -<name>Dir."
+	Write-Host "      Lay them out with setup-windows-deps.ps1 (libsoxr: build-soxr.ps1)"
+	Write-Host "      or pass -<name>Dir."
 }
 Write-Host ""
 Write-Host "To run the matrix:"
