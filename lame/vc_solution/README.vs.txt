@@ -63,7 +63,7 @@ No assembler is needed to build any configuration.
 The vs_lame.slnx solution has both Win32 and x64 platforms configured, in
 order to compile lame.exe and the libmp3lame.dll for 32-bit or 64-bit target
 platforms. The output folder also has separate folders for the two platforms.
-Note that mp3rtp and mp3x are not compiled in x64.
+Note that mp3x is compiled for x64 only (see GTK 4 below).
 
 ## External libraries and tools
 
@@ -203,8 +203,6 @@ all; use this solution or the autotools build for the analyzer.
 
 As described above, you can also use the Property Manager view to change the
 values.
-
-Note that compiling mp3x for 64-bit platforms is currently not available.
 
 ### DirectShow base classes
 
