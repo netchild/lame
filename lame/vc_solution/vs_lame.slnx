@@ -13,8 +13,6 @@
   <Project Path="vs_lame_lame.vcxproj">
   </Project>
   <Project Path="vs_lame_mp3rtp.vcxproj">
-    <Platform Project="Win32" />
-    <Build Solution="*|x64" Project="false" />
   </Project>
   <Project Path="vs_lame_mp3x.vcxproj">
     <Platform Project="x64" />

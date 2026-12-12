@@ -137,6 +137,7 @@ $units = @(
 	@{ Project = "vs_lame_lame";        Platform = "Win32" }
 	@{ Project = "vs_lame_lame";        Platform = "x64" }
 	@{ Project = "vs_lame_mp3rtp";      Platform = "Win32" }
+	@{ Project = "vs_lame_mp3rtp";      Platform = "x64" }
 	@{ Project = "vs_lame_test";        Platform = "Win32" }
 	@{ Project = "vs_lame_enc_dll";     Platform = "Win32" }
 	@{ Project = "vs_lame_enc_dll";     Platform = "x64" }

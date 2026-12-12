@@ -208,7 +208,11 @@ The Windows cells are:
   cell sets `OutDirBase` and `IntDirBase` to its own directory, so that cells
   that share one source tree keep their binaries and objects apart. Below these
   directories, the configuration and the platform have their own
-  subdirectories, so one cell can hold more than one of them.
+  subdirectories, so one cell can hold more than one of them. After the build,
+  each cell of the `-Config` and `-Arch` combinations runs mp3rtp: it encodes
+  `testcase.wav` and streams it to a port on 127.0.0.1 where nothing listens.
+  The MP3 it writes must be byte-identical with the one `lame.exe` writes from
+  the same input, or the cell fails.
 - **The client components** (`vs_lame_clients.slnx`, Win32 only): one cell for
   the ACM codec, which needs only Visual Studio and so is always generated, and
   one cell for the DirectShow filter, which is generated only when the base class

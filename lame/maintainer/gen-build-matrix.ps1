@@ -251,11 +251,20 @@ function To-Platform($a) {
 $configs = @($Config.Split(",") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $archs   = @($Arch.Split(",")   | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
+# After the build, each of these cells runs mp3rtp: it encodes testcase.wav and
+# streams it to a port on 127.0.0.1 where nothing listens, which UDP allows. The
+# MP3 it writes has to be byte-identical with lame.exe's from the same input and
+# options, since both use the same encoder of the same build.
+$testWav = Join-Path $SrcDir "testcase.wav"
 foreach ($c in $configs) {
 	foreach ($a in $archs) {
 		$plat = To-Platform $a
+		$exeDir = "%~dp0bin\$plat\$c"
+		$rtpRun = "`"$exeDir\mp3rtp.exe`" 127.0.0.1 5004 `"$testWav`" `"%~dp0rtp.mp3`" > `"%~dp0rtp.log`" 2>&1`r`nif errorlevel 1 (type `"%~dp0rtp.log`" & exit /b 1)`r`n" +
+			"`"$exeDir\lame.exe`" --quiet `"$testWav`" `"%~dp0lame.mp3`"`r`nif errorlevel 1 exit /b 1`r`n" +
+			"fc /b `"%~dp0rtp.mp3`" `"%~dp0lame.mp3`" > nul`r`nif errorlevel 1 (echo mp3rtp and lame.exe wrote different MP3s & exit /b 1)`r`necho mp3rtp: streamed, and its MP3 is identical with lame.exe's"
 		$cells += @{ Name = "msbuild-$c-$a"; Plat = $plat
-			Cmd = "cd /d `"%~dp0`"`r`n`"$msbuild`" `"$sln`" /nologo /m /t:Rebuild /p:Configuration=$c /p:Platform=$plat /p:OutDirBase=%~dp0bin\ /p:IntDirBase=%~dp0obj\" }
+			Cmd = "cd /d `"%~dp0`"`r`n`"$msbuild`" `"$sln`" /nologo /m /t:Rebuild /p:Configuration=$c /p:Platform=$plat /p:OutDirBase=%~dp0bin\ /p:IntDirBase=%~dp0obj\`r`nif errorlevel 1 exit /b 1`r`n$rtpRun" }
 	}
 }
 # Optional-library MSBuild flips on the base config/arch. The .props files find
