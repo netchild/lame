@@ -24,6 +24,66 @@
         <span class="speed">blue = features and bug fixes which affect speed</span> &middot;
         black = usability, portability, other
 	<hr>
+	<h3>LAME 4.2 &nbsp;in development</h3>
+	<ul>
+	    <li>
+	        Alexander Leidinger
+		<ul>
+		    <li><b>Speed</b>
+			<ul>
+			    <li><span class="speed">An encode that changes the
+			        sample rate takes 17 to 37 percent less time on
+			        our test machine. The new resampler is described
+			        under Quality.</span></li>
+			</ul>
+		    </li>
+		    <li><b>Quality</b>
+			<ul>
+			    <li><span class="quality">LAME resamples with libsoxr
+			        instead of its own 31-point filter. With that
+			        filter the band ended between 81 and 97 percent of
+			        half the new sample rate: the further the rate
+			        dropped, the earlier. libsoxr passes 95.5 percent at
+			        every rate. At 8 kHz, for example, the band now
+			        reaches 3.8 kHz instead of 3.3 kHz. The old filter
+			        also turned the top kilohertz below the lowpass
+			        down by up to 2.4 dB, and it let sound above half
+			        the new sample rate fold back into the band, as
+			        tones that are not in the input. libsoxr keeps the
+			        band flat within 0.5 dB, and nothing audible folds
+			        back. Requested in feature ticket
+			        <i class="ticket">[ #25 ]</i>.</span></li>
+			</ul>
+		    </li>
+		    <li><b>libmp3lame</b>
+			<ul>
+			    <li><i>lame_init_params()</i> accepts an output sample
+			        rate above twice the input sample rate only where
+			        the last frames fit the buffer that
+			        <i>lame_encode_flush()</i> asks for. For input below
+			        4 kHz, it fails for every higher output sample
+			        rate. It no longer accepts every rate up to 128
+			        times the input sample rate. A lower bitrate may
+			        pass where a higher one fails. The <i>lame</i>
+			        program resamples above twice the input sample
+			        rate itself, before the encoder.</li>
+			</ul>
+		    </li>
+		    <li><b>Build and portability</b>
+			<ul>
+			    <li>LAME needs libsoxr 0.1.3 or newer to resample.
+			        <i>configure</i> stops if pkg-config does not find
+			        it. With <i>--disable-soxr</i>, LAME does not
+			        resample: it encodes only input at an MP3 sample
+			        rate, and keeps that rate. The Visual Studio and
+			        nmake builds link libsoxr statically;
+			        <i>maintainer/build-soxr.ps1</i> builds it.</li>
+			</ul>
+		    </li>
+		</ul>
+	    </li>
+	</ul>
+	<hr>
 	<h3>LAME 4.1 &nbsp;December 09 2026</h3>
 	<ul>
 	    <li>
