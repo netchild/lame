@@ -1,7 +1,7 @@
 /*
  * Copyright (C) 1999-2010 The L.A.M.E. project
  *
- * Initially written by Michael Hipp, see also AUTHORS and README.
+ * The decoder interface is based on mpglib by Michael Hipp.
  *  
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Library General Public

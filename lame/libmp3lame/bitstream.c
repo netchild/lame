@@ -974,7 +974,7 @@ do_gain_analysis(LAME_UNUSED lame_internal_flags * gfc, LAME_UNUSED unsigned cha
              * samples_out = number of samples output */
 
             /* set the lenght of the mp3 input buffer to zero, so that in the
-             * next iteration of the loop we will be querying mpglib about
+             * next iteration of the loop we will be querying the decoder about
              * buffered data */
             mp3_in = 0;
 

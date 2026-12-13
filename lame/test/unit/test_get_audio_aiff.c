@@ -40,10 +40,8 @@
 
 /* The AIFF parser is independent of the bundled MP3 decoder, so compile
    get_audio.c's core reader without those code paths. This drops the
-   <mpg123.h> / "mpglib/mpglib.h" includes (the latter needs an in-tree
-   include layout the frontend gets via -I$(top_srcdir) but a unit test in a
-   separate build tree would not) and keeps the test identical whether or not
-   the project was configured with the decoder. get_audio.c re-includes
+   <mpg123.h> / "mpglib.h" includes and keeps the test identical whether or
+   not the project was configured with the decoder. get_audio.c re-includes
    config.h, but its include guard makes that a no-op, so these stay undefined. */
 #undef HAVE_MPG123
 

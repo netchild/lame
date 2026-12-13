@@ -63,7 +63,7 @@ char   *strchr(), *strrchr();
 /**
  * @internal
  * The reader uses the decoder struct of libmp3lame (mpstr_tag from
- * mpglib/mpglib.h) as the hip_t of lame.h. That struct is not part of the
+ * libmp3lame/mpglib.h) as the hip_t of lame.h. That struct is not part of the
  * interface of libmp3lame. The lame program therefore needs the libmp3lame
  * of the same build.
  */
@@ -72,7 +72,7 @@ char   *strchr(), *strrchr();
 #ifdef HAVE_MPG123
 #include <mpg123.h>
 /* for mpstr_tag */
-#include "mpglib/mpglib.h"
+#include "mpglib.h"
 
 #endif
 

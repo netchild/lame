@@ -21,13 +21,7 @@ vector_ldadd = $(top_builddir)/libmp3lame/vector/liblamevectorneon.la
 endif
 endif
 
-if LIB_WITH_DECODER
-decoder_ldadd = $(top_builddir)/mpglib/libmpgdecoder.la
-else
-decoder_ldadd =
-endif
-
-libmp3lame_la_LIBADD =	$(vector_ldadd) $(decoder_ldadd) \
+libmp3lame_la_LIBADD =	$(vector_ldadd) \
 			@LIBMP3LAME_LDADD@ $(CONFIG_MATH_LIB)
 if WITH_EXPORT_LIST
 export_list_flags = -export-symbols $(top_srcdir)/include/libmp3lame.sym
@@ -84,6 +78,7 @@ noinst_HEADERS= \
 	lame-analysis.h \
 	lame_global_flags.h \
 	machine.h \
+	mpglib.h \
 	newmdct.h \
 	obsolete_api.h \
 	psymodel.h \

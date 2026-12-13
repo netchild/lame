@@ -710,7 +710,6 @@ else
 fi
 
 AC_MSG_CHECKING(use of external mpg123 decoder)
-LIB_WITH_DECODER=false
 if test "${HAVE_MPG123}" = "yes" && test "${CONFIG_DECODER}" != "no"; then
 	AC_MSG_RESULT([yes])
 	AC_DEFINE(HAVE_MPG123, 1, set to 1 if you have libmpg123)
@@ -728,7 +727,6 @@ else
 		AC_MSG_RESULT(${CONFIG_DECODER})
 	fi
 fi
-AM_CONDITIONAL(LIB_WITH_DECODER, ${LIB_WITH_DECODER})
 
 dnl libsoxr resampler
 PKG_CHECK_MODULES([soxr], [soxr >= 0.1.3], [HAVE_SOXR="yes"], [HAVE_SOXR="no"])
@@ -1682,7 +1680,6 @@ AC_CONFIG_FILES([Makefile \
 		 libmp3lame/lame.pc \
 		 libmp3lame/vector/Makefile \
 		 frontend/Makefile \
-		 mpglib/Makefile \
 		 doc/Makefile \
 		 doc/html/Makefile \
 		 doc/man/Makefile \

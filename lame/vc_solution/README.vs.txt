@@ -133,8 +133,7 @@ archives for 32-bit and 64-bit into the "vc_solution\libsndfile\Win32\" and
 ### mpg123
 
 From LAME version 3.100.1 on, LAME supports decoding using the external mpg123
-library, which is a mature fork of the internally used mpglib library. The
-latest binaries for Win32 and x64 are available here:
+library. The latest binaries for Win32 and x64 are available here:
 https://mpg123.de/
 
 Open the file "lame/vc_solution/vs_libmpg123_config.props" and edit the

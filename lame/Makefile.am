@@ -6,7 +6,7 @@ ACLOCAL_AMFLAGS=-I m4
 
 .PHONY: test abicheck
 
-SUBDIRS = mpglib libmp3lame frontend Dll doc include misc dshow ACM \
+SUBDIRS = libmp3lame frontend Dll doc include misc dshow ACM \
 	mac vc_solution test
 
 CLEANFILES = testcase.new.mp3
@@ -24,7 +24,6 @@ EXTRA_DIST = \
 	STYLEGUIDE \
 	USAGE \
 	configMS.h \
-	debian \
 	lame.bat \
 	testcase.mp3 \
 	testcase.wav \

@@ -25,7 +25,7 @@
  *  \internal
  *
  *  The engine reads one frame of input, encodes it, and decodes it again with
- *  the internal HIP/mpglib decoder of LAME. It fills the shared plotting_data
+ *  the hip decoder of LAME. It fills the shared plotting_data
  *  ring. This file does not include GTK or GDK, so that the analysis does not
  *  depend on a GUI toolkit.
  */

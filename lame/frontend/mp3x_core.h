@@ -6,7 +6,7 @@
  *  The analyzer engine. It does not depend on any GUI toolkit.
  *
  *  For each step, the engine reads one frame of input, encodes it, and decodes
- *  it again with the internal HIP/mpglib decoder of LAME. This page calls the
+ *  it again with the hip decoder of LAME. This page calls the
  *  decoding of the encoded frame re-synthesis. The engine stores the results in
  *  the plotting_data ring declared below. It contains no GTK or GDK code. So
  *  any program can use it: the GTK4 mp3x application, a tool without a GUI, or

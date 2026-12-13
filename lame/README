@@ -39,6 +39,6 @@ resampling.
 Copyrights (c) 1999-2011 by The LAME Project
 Copyrights (c) 1999,2000,2001 by Mark Taylor
 Copyrights (c) 1998 by Michael Cheng
-Copyrights (c) 1995,1996,1997 by Michael Hipp: mpglib
+Copyrights (c) 1995,1996,1997 by Michael Hipp: decoder interface based on mpglib
 
 As well as additional copyrights as documented in the source code.

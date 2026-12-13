@@ -386,10 +386,9 @@ CPP_OPTS = /DHAVE_CONFIG_H -I.
 
 #__ mpg123 DECODING ___________________________________________________________
 #
-#	Decoding support uses the external libmpg123 library (the internal
-#	mpglib decoder has been retired). To build with decoding, pass
-#	MPG123=YES and point MPG123_DIR at an unpacked libmpg123 folder
-#	containing mpg123.h and libmpg123-0.def, e.g.:
+#	Decoding support uses the external libmpg123 library. To build with
+#	decoding, pass MPG123=YES and point MPG123_DIR at an unpacked
+#	libmpg123 folder containing mpg123.h and libmpg123-0.def, e.g.:
 #	    nmake -f Makefile.MSVC MPG123=YES MPG123_DIR=.\vc_solution\mpg123\x64
 #	The mpg123.de binary distribution ships a .def instead of an import
 #	library, so this build makes its own into $(TARGET_DIR) and leaves the
@@ -524,7 +523,7 @@ LAME_OBJ = $(lame_sources:.c=.obj)
 MPRTP_OBJ = $(mp3rtp_sources:.c=.obj)
 DLL_OBJ = $(dll_sources:.c=.obj)
 
-INCLUDES = -I. -I$(srcdir) -I$(srcdir)/include -I$(srcdir)/libmp3lame -I$(srcdir)/mpglib
+INCLUDES = -I. -I$(srcdir) -I$(srcdir)/include -I$(srcdir)/libmp3lame
 
 #	One path-mapped rule per source subdirectory: sources are read from
 #	$(srcdir)\<sub>\ and the objects are written into .\<sub>\ (the build
@@ -663,7 +662,6 @@ clean:
 	@-del $(TARGET_DIR)lame_enc.*
 	@-del frontend\*.obj
 	@-del dll\*.obj
-	@-del mpglib\*.obj
 	@-del libmp3lame\*.obj
 	@-del libmp3lame\vector\*.obj
 	@-del $(TARGET_DIR)libmp3lame-static-nodec.lib

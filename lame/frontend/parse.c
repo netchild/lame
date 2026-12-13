@@ -532,7 +532,7 @@ print_license(FILE * const fp)
             "Copyright (c) 1999-2011 by The LAME Project\n"
             "Copyright (c) 1999,2000,2001 by Mark Taylor\n"
             "Copyright (c) 1998 by Michael Cheng\n"
-            "Copyright (c) 1995,1996,1997 by Michael Hipp: mpglib\n" "\n");
+            "Copyright (c) 1995,1996,1997 by Michael Hipp: decoder interface based on mpglib\n" "\n");
     fprintf(fp,
             "This library is free software; you can redistribute it and/or\n"
             "modify it under the terms of the GNU Library General Public\n"

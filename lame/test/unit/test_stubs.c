@@ -9,8 +9,7 @@
  * input reader tests link this file. The console stand-ins print nothing.
  *
  * The file stays small because the tests compile @c get_audio.c with
- * @c HAVE_MPG123 undefined. The large mpg123 and mpglib code paths are then not
- * compiled.
+ * @c HAVE_MPG123 undefined. The large decoder code paths are then not compiled.
  */
 
 #ifdef HAVE_CONFIG_H

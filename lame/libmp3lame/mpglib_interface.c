@@ -58,7 +58,7 @@
 #endif /* HAVE_MPG123 */
 
 /* for mpstr_tag */
-#include "mpglib/mpglib.h"
+#include "mpglib.h"
 
 #include "lame.h"
 #include "machine.h"

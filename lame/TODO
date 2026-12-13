@@ -23,13 +23,11 @@
     out file 1.mp3.
     
     
-    NOGAP decoding:  
+    NOGAP decoding:
     lame --decode --nogap file1.mp3 file2.mp3 file3.mp3
-    should also work.  What needs to be done:
-    get_audio.c:  We need a way to open a second mp3 file, without
-                  calling lame_decode_init() and reinitializing mpglib.
-                  And the mpglib needs to know to look for new Xing
-                  tags at the beginning of file2.mp3 and file3.mp3.
+    should also work: one output file per input, without a gap between
+    them.  Today lame stops with "combination of nogap and decode not
+    supported!".
 
 
 -   LAME has problems with pure DC input.  i.e. a square wave with
@@ -69,9 +67,6 @@
 
 -   Use intensity stereo. This is a must-have for low bitrates, but if the
     algorythm is very good it could also be used in every case.
-    Note: mpg123 (and all derivatives, like xmms and lame/mpglib)
-    have bugs in the intensity stereo decoding.  Bugs have been there
-    for years since there are very few intensity stereo mp3's out there.
 
 
 

@@ -20,7 +20,6 @@ endif
 
 AM_CPPFLAGS = @LAME_CPPFLAGS@ \
 	-I$(top_srcdir)/libmp3lame \
-	-I$(top_srcdir)/mpglib \
 	-I$(top_builddir)
 
 DEFS = @DEFS@ @CONFIG_DEFS@
