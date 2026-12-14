@@ -111,6 +111,62 @@ filter_coef(FLOAT x)
     return cos(PI / 2 * x);
 }
 
+/**
+ * \internal
+ * \brief The weight of one MDCT line in a highpass that works on the MDCT
+ *        lines.
+ *
+ * The weight rises from 0 at \p lo to 1 at \p hi along a raised cosine. When
+ * \p hi is not above \p lo, it is a step at \p lo.
+ *
+ * \param x   the centre of the line, as a fraction of the Nyquist frequency.
+ * \param lo  the lower edge of the transition, in the same unit.
+ * \param hi  the upper edge of the transition, in the same unit.
+ * \return the weight, from 0 to 1.
+ */
+static double
+mdct_highpass_weight(double x, double lo, double hi)
+{
+    if (x <= lo)
+        return 0;
+    if (x >= hi)
+        return 1;
+    return 0.5 - 0.5 * cos(PI * (x - lo) / (hi - lo));
+}
+
+/**
+ * \internal
+ * \brief Sets up the highpass on the MDCT lines: the weights of the lines up
+ *        to the upper edge of the transition, for long and for short blocks.
+ *
+ * Called when the transition ends below HIGHPASS_POLYPHASE_MIN, where the
+ * polyphase filter cannot make it.
+ *
+ * \param gfc  the encoder state. Reads the highpass edges from its
+ *             configuration, writes the weights into its encoder state.
+ */
+static void
+init_mdct_highpass(lame_internal_flags * gfc)
+{
+    SessionConfig_t const *const cfg = &gfc->cfg;
+    EncStateVar_t *const esv = &gfc->sv_enc;
+    double const long_lines = SBLIMIT * SUBBAND_SAMPLES;
+    double const short_lines = long_lines / 3;
+    int     i;
+
+    for (i = 0; i < MDCT_HIGHPASS_LINES_L && (i + 0.5) / long_lines <= cfg->highpass2; i++)
+        esv->mdct_highpass_l[i] =
+            mdct_highpass_weight((i + 0.5) / long_lines, cfg->highpass1, cfg->highpass2);
+    esv->mdct_highpass_nl = i;
+    assert((i + 0.5) / long_lines > cfg->highpass2);
+
+    for (i = 0; i < MDCT_HIGHPASS_LINES_S && (i + 0.5) / short_lines <= cfg->highpass2; i++)
+        esv->mdct_highpass_s[i] =
+            mdct_highpass_weight((i + 0.5) / short_lines, cfg->highpass1, cfg->highpass2);
+    esv->mdct_highpass_ns = i;
+    assert((i + 0.5) / short_lines > cfg->highpass2);
+}
+
 static void
 lame_init_params_ppflt(lame_internal_flags * gfc)
 {
@@ -124,6 +180,7 @@ lame_init_params_ppflt(lame_internal_flags * gfc)
     FLOAT   freq;
     int     lowpass_band = 32;
     int     highpass_band = -1;
+    int const highpass_on_mdct = cfg->highpass2 > 0 && cfg->highpass2 < HIGHPASS_POLYPHASE_MIN;
 
     if (cfg->lowpass1 > 0) {
         minband = 999;
@@ -149,17 +206,13 @@ lame_init_params_ppflt(lame_internal_flags * gfc)
         cfg->lowpass2 = lowpass_band / 31.0;
     }
 
-    /* make sure highpass filter is within 90% of what the effective
-     * highpass frequency will be */
-    if (cfg->highpass2 > 0) {
-        if (cfg->highpass2 < .9 * (.75 / 31.0)) {
-            cfg->highpass1 = 0;
-            cfg->highpass2 = 0;
-            MSGF(gfc, "Warning: highpass filter disabled.  " "highpass frequency too small\n");
-        }
+    /* a transition the polyphase filter cannot make works on the MDCT lines */
+    gfc->sv_enc.mdct_highpass_nl = 0;
+    gfc->sv_enc.mdct_highpass_ns = 0;
+    if (highpass_on_mdct) {
+        init_mdct_highpass(gfc);
     }
-
-    if (cfg->highpass2 > 0) {
+    else if (cfg->highpass2 > 0) {
         maxband = -1;
         for (band = 0; band <= 31; band++) {
             freq = band / 31.0;
@@ -185,7 +238,7 @@ lame_init_params_ppflt(lame_internal_flags * gfc)
     for (band = 0; band < 32; band++) {
         FLOAT fc1, fc2;
         freq = band / 31.0f;
-        if (cfg->highpass2 > cfg->highpass1) {
+        if (!highpass_on_mdct && cfg->highpass2 > cfg->highpass1) {
             fc1 = filter_coef((cfg->highpass2 - freq) / (cfg->highpass2 - cfg->highpass1 + 1e-20));
         }
         else {
@@ -1599,7 +1652,8 @@ lame_print_config(const lame_global_flags * gfp)
 
     if (cfg->highpass2 > 0.)
         MSGF(gfc,
-             "Using polyphase highpass filter, transition band: %5.0f Hz - %5.0f Hz\n",
+             "Using %s highpass filter, transition band: %5.0f Hz - %5.0f Hz\n",
+             cfg->highpass2 < HIGHPASS_POLYPHASE_MIN ? "MDCT" : "polyphase",
              0.5 * cfg->highpass1 * out_samplerate, 0.5 * cfg->highpass2 * out_samplerate);
     if (0. < cfg->lowpass1 || 0. < cfg->lowpass2) {
         MSGF(gfc,

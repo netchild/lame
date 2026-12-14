@@ -95,6 +95,17 @@ extern  "C" {
    largest scale factor the scale setters accept: 2^12 (+72 dB) */
 #define MAX_INPUT_SCALE 4096.0f
 
+/* the lowest upper edge of a highpass transition that the polyphase filter
+   can make, as a fraction of the Nyquist frequency. A highpass whose
+   transition ends below it works on the MDCT lines instead. */
+#define HIGHPASS_POLYPHASE_MIN (.9 * (.75 / 31.0))
+
+/* the long-block lines (576 per granule) and the short-block lines (192 per
+   window) whose centre lies below HIGHPASS_POLYPHASE_MIN: the most lines
+   such a highpass weights */
+#define MDCT_HIGHPASS_LINES_L 13
+#define MDCT_HIGHPASS_LINES_S 4
+
 /* "bit_stream.h" Definitions */
 #define         BUFFER_SIZE     LAME_MAXMP3BUFFER
 
@@ -249,6 +260,10 @@ extern  "C" {
         /* variables for newmdct.c */
         FLOAT   sb_sample[2][2][18][SBLIMIT];
         FLOAT   amp_filter[32];
+        double  mdct_highpass_l[MDCT_HIGHPASS_LINES_L]; /* weights of the lowest long-block lines */
+        double  mdct_highpass_s[MDCT_HIGHPASS_LINES_S]; /* weights of the lowest short-block lines */
+        int     mdct_highpass_nl; /* long-block lines weighted; 0: no highpass on the MDCT */
+        int     mdct_highpass_ns; /* short-block lines weighted */
 
         /* variables used by util.c */
 #ifdef HAVE_SOXR

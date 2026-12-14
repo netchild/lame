@@ -2309,6 +2309,12 @@ lame_get_lowpasswidth(const lame_global_flags * gfp)
   filter off. For the highpass, **0, -1 and every other value up to 0 mean the
   same: no highpass**. The library never computes a highpass frequency itself.
 
+  The highpass works on the 32 polyphase bands and rounds to them, as the
+  lowpass does. When its transition would end below about 1.1 % of the output
+  sample rate, too low for those bands, it works on the MDCT lines instead,
+  which lie 1/1152 of the output sample rate apart (three times that in short
+  blocks), and is not rounded.
+
   \param gfp           the encoder instance.
   \param highpassfreq  cutoff in Hz, or 0 (or -1) for none. This function does
                        not check the value.
@@ -2346,7 +2352,9 @@ lame_get_highpassfreq(const lame_global_flags * gfp)
   How far above the cutoff the filter ends, in Hz. A negative value, the
   default, lets LAME choose. LAME uses it only when a highpass cutoff is set.
   The same rounding to the polyphase bands applies as for
-  \c lame_set_lowpasswidth().
+  \c lame_set_lowpasswidth(). On the MDCT lines (see
+  \c lame_set_highpassfreq()) a negative value means no transition: the lines
+  below the cutoff are removed, the others kept.
 
   \param gfp            the encoder instance.
   \param highpasswidth  width in Hz, or a negative value to let LAME choose.

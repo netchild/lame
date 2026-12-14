@@ -1126,17 +1126,14 @@
         Enables a highpass filter of the specified frequency when encoding the source.
         Range [0.001..50]kHz or [50..50000]Hz.<br/>
         This is usually not required, and the gains are usually minimal. May be useful to
-        remove an interference signal on 50Hz or 60Hz, or a DC offset. (default: disabled)<br/>
-        Note: The current implementation has a minimum highpass frequency of (67.5/62)% of the sample rate
-        (I.e. 481Hz at 44Khz).
+        remove an interference signal on 50Hz or 60Hz, or a DC offset. (default: disabled)
     </p>
     <p class="settingtitle">
         <a name="highpass-width"><span class="hilight">--highpass-width width</span></a> Set the width of the decaying curve.
     </p>
     <p>
         Specify the width in Hz of the decaying curve of the highpass. Range [16..50000]Hz<br/>
-        The minimum (and default) width is 75% of a band's width (which is 1/64th of the sample rate).<br/>
-        Note: See the remark in the --highpass command above.
+        The minimum (and default) width is 75% of a band's width (which is 1/64th of the sample rate).
     </p>
     <p class="settingtitle">
         <a name="id3v1-only"><span class="hilight">--id3v1-only</span></a> Disable the use of id3v2.

@@ -944,6 +944,41 @@ mdct_long(FLOAT * out, FLOAT const *in)
 }
 
 
+/**
+ * @internal
+ * @brief Applies the highpass that works on the MDCT lines to one granule.
+ *
+ * Multiplies the lowest lines by the weights the encoder set up for them.
+ * A short block holds its three windows interleaved, line m of window w at
+ * 3 m + w. In a mixed block the first two subbands are long-block lines.
+ *
+ * @param esv  the encoder state, with the weights.
+ * @param gi   the granule and channel, after its MDCT.
+ */
+static void
+mdct_highpass(EncStateVar_t const *esv, gr_info * gi)
+{
+    FLOAT  *const xr = gi->granule.xr;
+    int     i, w;
+
+    if (gi->granule.block_type != SHORT_TYPE) {
+        for (i = 0; i < esv->mdct_highpass_nl; i++)
+            xr[i] *= esv->mdct_highpass_l[i];
+        return;
+    }
+    i = 0;
+    if (gi->granule.mixed_block_flag) {
+        int const long_part = 2 * SUBBAND_SAMPLES;
+        for (; i < esv->mdct_highpass_nl && i < long_part; i++)
+            xr[i] *= esv->mdct_highpass_l[i];
+        i = long_part / 3;
+    }
+    for (; i < esv->mdct_highpass_ns; i++)
+        for (w = 0; w < 3; w++)
+            xr[3 * i + w] *= esv->mdct_highpass_s[i];
+}
+
+
 void
 mdct_sub48(lame_internal_flags * gfc, const sample_t * w0, const sample_t * w1)
 {
@@ -1036,6 +1071,8 @@ mdct_sub48(lame_internal_flags * gfc, const sample_t * w0, const sample_t * w1)
                     }
                 }
             }
+            if (esv->mdct_highpass_nl > 0)
+                mdct_highpass(esv, gi);
         }
         wk = w1 + SUBBAND_LOOKBACK;
         if (cfg->mode_gr == 1) {
