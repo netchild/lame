@@ -1120,20 +1120,44 @@
         Print the short command line help and exit.
     </p>
     <p class="settingtitle">
-        <a name="highpass"><span class="hilight">--highpass number</span></a> Use a highpass filter when encoding
+        <a name="highpass"><span class="hilight">--highpass number</span></a> Remove low frequencies
     </p>
     <p>
-        Enables a highpass filter of the specified frequency when encoding the source.
-        Range [0.001..50]kHz or [50..50000]Hz.<br/>
-        This is usually not required, and the gains are usually minimal. May be useful to
-        remove an interference signal on 50Hz or 60Hz, or a DC offset. (default: disabled)
+        Removes the sound below the given frequency, for example hum at
+        50 or 60 Hz, or rumble. For speech at low bitrates it also makes
+        the voice clearer. Music usually does not need it. (default: off)
+    </p>
+    <p>
+        A value below 16 is read as kHz, from 16 up as Hz: 0.1 and 100
+        both mean 100 Hz.
+    </p>
+    <p>
+        LAME cannot cut at any exact frequency; it cuts in steps. At a
+        sample rate of 44.1 kHz in the MP3 the steps are 711 Hz wide, and
+        LAME moves the frequency down to the step below it:
+        --highpass 1 removes everything below 711 Hz, and the sound is
+        back in full at 1245 Hz. For a low highpass, where the sound would
+        be back in full below 480 Hz, LAME uses much finer steps of 38 Hz:
+        --highpass 0.1 removes everything below about 100 Hz.
+    </p>
+    <p>
+        When it starts, LAME prints the frequencies it really uses, for
+        example "transition band: 711 Hz - 1245 Hz": below the first one
+        the sound is removed, above the second one it is there in full.
+        --quiet turns this off.
     </p>
     <p class="settingtitle">
-        <a name="highpass-width"><span class="hilight">--highpass-width width</span></a> Set the width of the decaying curve.
+        <a name="highpass-width"><span class="hilight">--highpass-width number</span></a> How gradually the low frequencies come back
     </p>
     <p>
-        Specify the width in Hz of the decaying curve of the highpass. Range [16..50000]Hz<br/>
-        The minimum (and default) width is 75% of a band's width (which is 1/64th of the sample rate).
+        Without a width, the sound comes back as quickly as LAME can
+        manage: within 533 Hz at 44.1 kHz, or within one 38 Hz step for a
+        low highpass. A width makes it come back more gradually: at the
+        highpass frequency the sound is removed, then it gets louder, and
+        at highpass frequency + width it is there in full. Both ends move
+        to LAME's steps: --highpass 1 --highpass-width 1 prints
+        "transition band: 711 Hz - 1956 Hz". A value below 16 is read as
+        kHz, from 16 up as Hz.
     </p>
     <p class="settingtitle">
         <a name="id3v1-only"><span class="hilight">--id3v1-only</span></a> Disable the use of id3v2.
@@ -1221,25 +1245,42 @@
         of them.
     </p>
     <p class="settingtitle">
-        <a name="lowpass"><span class="hilight">--lowpass number</span></a> Use a lowpass filter when encoding
+        <a name="lowpass"><span class="hilight">--lowpass number</span></a> Remove high frequencies
     </p>
     <p>
-        Enables a lowpass filter of the specified frequency when encoding the source.
-        Range [0.001..50]kHz or [50..50000]Hz<br />
+        Removes the sound above the given frequency. A value below 50 is
+        read as kHz, from 50 up as Hz.
     </p>
     <p>
-        Using a lowpass filter helps reducing the amount of data to encode. This is
-        important in MP3 due to a limitation in very high frequencies (>16Khz). The
-        default value depends on the target bitrate/quality. It is not recommended to
-        change it as a general basis.
+        By default LAME picks the frequency from the bitrate or the
+        quality: the lower the bitrate, the lower the frequency. This
+        leaves more of the data for the frequencies below. Changing it is
+        rarely needed.
+    </p>
+    <p>
+        LAME cannot cut at any exact frequency; it cuts in steps. At a
+        sample rate of 44.1 kHz in the MP3 the steps are 711 Hz wide, and
+        LAME moves the frequency up to the step above it: --lowpass 15
+        keeps the sound in full up to 15115 Hz and removes everything
+        above 15648 Hz.
+    </p>
+    <p>
+        When it starts, LAME prints the frequencies it really uses, for
+        example "transition band: 15115 Hz - 15648 Hz": below the first
+        one the sound is there in full, above the second one it is
+        removed. --quiet turns this off.
     </p>
     <p class="settingtitle">
-        <a name="lowpass-width"><span class="hilight">--lowpass-width width</span></a> Set the width of the decaying curve.
+        <a name="lowpass-width"><span class="hilight">--lowpass-width number</span></a> How gradually the high frequencies fade out
     </p>
     <p>
-        Specify the width in Hz of the decaying curve of the lowpass. Range [0.001..16]kHz or [16..50000]Hz <br/>
-        The lowpass is in the center of this curve. 
-        The minimum (and default) width is 75% of a band's width (which is 1/64th of the sample rate).
+        Without a width, the sound fades out as quickly as LAME can
+        manage: within 533 Hz at 44.1 kHz. A width makes it fade out more
+        gradually: at lowpass frequency - width the sound is there in
+        full, then it gets quieter, and at the lowpass frequency it is
+        removed. Both ends move to LAME's steps: --lowpass 15
+        --lowpass-width 2 prints "transition band: 12981 Hz - 15648 Hz".
+        A value below 16 is read as kHz, from 16 up as Hz.
     </p>
     <p class="settingtitle">
         <a name="m"><span class="hilight">-m x</span></a> Channel modes

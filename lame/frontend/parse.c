@@ -945,10 +945,14 @@ long_help(const lame_global_flags * gfp, FILE * const fp, const char *ProgramNam
             );
     fprintf(fp,
             "  Filter options:\n"
-            "  --lowpass <freq>        frequency(kHz), lowpass filter cutoff above freq\n"
-            "  --lowpass-width <freq>  frequency(kHz) - default 15%% of lowpass freq\n"
-            "  --highpass <freq>       frequency(kHz), highpass filter cutoff below freq\n"
-            "  --highpass-width <freq> frequency(kHz) - default 15%% of highpass freq\n");
+            "  --lowpass <freq>        remove sound above freq (kHz)\n"
+            "  --lowpass-width <w>     how gradually the sound fades out below freq (kHz);\n"
+            "                          default: as sharp as possible\n"
+            "  --highpass <freq>       remove sound below freq (kHz)\n"
+            "  --highpass-width <w>    how gradually the sound fades in above freq (kHz);\n"
+            "                          default: as sharp as possible\n"
+            "                          a value below 16 is in kHz, from 16 up in Hz;\n"
+            "                          for --lowpass the limit is 50\n");
     fprintf(fp,
             "  --resample <sfreq>  sampling frequency of output file(kHz)- default=automatic\n");
 
