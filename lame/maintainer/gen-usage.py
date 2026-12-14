@@ -111,7 +111,8 @@ class Renderer(html.parser.HTMLParser):
                 continue
             for line in textwrap.wrap(chunk, WIDTH, initial_indent=head,
                                       subsequent_indent=indent,
-                                      break_long_words=False):
+                                      break_long_words=False,
+                                      break_on_hyphens=False):
                 self.emit(line)
             head = indent
         self.emit('')

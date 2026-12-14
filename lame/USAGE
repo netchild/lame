@@ -671,8 +671,8 @@ MPEG-2.5 layer III
 
 --big-endian Set the byte order to big-endian.
 
-    This switch tells LAME that the RAW pcm input is encoded in big-
-    endian instead of little-endian.
+    This switch tells LAME that the RAW pcm input is encoded in
+    big-endian instead of little-endian.
 
 --bitwidth Sets the bitwidth value
 
@@ -1034,8 +1034,8 @@ l3dec           310 kbps
 
 --little-endian Set the byte order to little-endian.
 
-    This switch tells LAME that the RAW pcm input is encoded in little-
-    endian. It is the default setting.
+    This switch tells LAME that the RAW pcm input is encoded in
+    little-endian. It is the default setting.
 
 --longhelp Shows the detailed help
 
@@ -1245,23 +1245,23 @@ after the alias, takes the place of the alias' own. --resample 16 is
 used only for an input at 16 kHz or more, and only by a LAME built with
 libsoxr.
 
---preset phone  --abr 16 -m m --lowpass 3.4 --highpass 0.2 --highpass-
-                width 0.05
+--preset phone  --abr 16 -m m --lowpass 3.4 --highpass 0.2
+                --highpass-width 0.05
 
---preset phon+  --abr 24 -m m --lowpass 7 --highpass 0.095 --highpass-
-                width 0.05
+--preset phon+  --abr 24 -m m --lowpass 7 --highpass 0.095
+                --highpass-width 0.05
 
---preset lw     --abr 24 -m m --lowpass 4.5 --highpass 0.018 --highpass-
-                width 0.05 --resample 16
+--preset lw     --abr 24 -m m --lowpass 4.5 --highpass 0.018
+                --highpass-width 0.05 --resample 16
 
---preset mw-eu  --abr 24 -m m --lowpass 6.3 --highpass 0.018 --highpass-
-                width 0.05
+--preset mw-eu  --abr 24 -m m --lowpass 6.3 --highpass 0.018
+                --highpass-width 0.05
 
---preset sw     --abr 24 -m m --lowpass 4.5 --highpass 0.118 --highpass-
-                width 0.05 --resample 16
+--preset sw     --abr 24 -m m --lowpass 4.5 --highpass 0.118
+                --highpass-width 0.05 --resample 16
 
---preset mw-us  --abr 40 -m m --lowpass 10 --highpass 0.018 --highpass-
-                width 0.05
+--preset mw-us  --abr 40 -m m --lowpass 10 --highpass 0.018
+                --highpass-width 0.05
 
 --preset voice  --abr 56 -m m --highpass 0.095 --highpass-width 0.05
 
@@ -1328,8 +1328,8 @@ Priority | Windows | OS/2
                 subblock gain
 
 -q 7 to -q 9    Same as -f. Very fast, OK quality. Psychoacoustics are
-                used for pre-echo and mid/side stereo, but no noise-
-                shaping is done.
+                used for pre-echo and mid/side stereo, but no
+                noise-shaping is done.
 
     For CBR and ABR, amplified noise shaping is disabled at the moment:
     it degraded the result instead of improving it. As it was the only
