@@ -100,6 +100,7 @@ typedef struct FrontendConfig
     UiConfig      ui_config;        /**< what is printed while encoding */
     RawPCMConfig  raw_pcm;          /**< the format of raw PCM input */
     DecoderConfig decoder;          /**< the settings of --decode */
+    int           preset_samplerate; /**< the output rate a --preset alias asks for, in Hz, or 0 */
 } FrontendConfig;
 
 /**
@@ -113,6 +114,7 @@ typedef struct FrontendConfig
 , /* ui_config */ { 0, 1, 0, 0 }                                        \
 , /* raw_pcm   */ { 16, -1, ByteOrderLittleEndian }                     \
 , /* decoder   */ { 0, 0, 0, 0, { 0 } }                                 \
+, /* preset_samplerate */ 0                                             \
 }
 
 /** @internal @brief The default configuration, ::FRONTEND_CONFIG_DEFAULTS. */

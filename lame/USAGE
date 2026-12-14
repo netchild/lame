@@ -1239,25 +1239,42 @@ Setting         Meaning
 --preset cbr number
                 -b number
 
-Old compatibility settings. Meaningless
+Aliases, named after what the sound is made for. Some keep only the band
+of sound of that channel. A filter set on the command line, before or
+after the alias, takes the place of the alias' own. --resample 16 is
+used only for an input at 16 kHz or more, and only by a LAME built with
+libsoxr.
 
---preset phone  -b 16 -m m
+--preset phone  --abr 16 -m m --lowpass 3.4 --highpass 0.2 --highpass-
+                width 0.05
 
---preset phon+ / lw / mw-eu
-                -b 24 -m m
+--preset phon+  --abr 24 -m m --lowpass 7 --highpass 0.095 --highpass-
+                width 0.05
 
---preset mw-us  -b 40 -m m
+--preset lw     --abr 24 -m m --lowpass 4.5 --highpass 0.018 --highpass-
+                width 0.05 --resample 16
 
---preset voice  -b 56 -m m
+--preset mw-eu  --abr 24 -m m --lowpass 6.3 --highpass 0.018 --highpass-
+                width 0.05
+
+--preset sw     --abr 24 -m m --lowpass 4.5 --highpass 0.118 --highpass-
+                width 0.05 --resample 16
+
+--preset mw-us  --abr 40 -m m --lowpass 10 --highpass 0.018 --highpass-
+                width 0.05
+
+--preset voice  --abr 56 -m m --highpass 0.095 --highpass-width 0.05
 
 --preset fm / radio
-                -b 112
+                --abr 112 --highpass 0.011 --highpass-width 0.03
 
---preset hifi   -b 160
+--preset tape   --abr 112
 
---preset cd     -b 192
+--preset hifi   --abr 160
 
---preset studio -b 256
+--preset cd     --abr 192
+
+--preset studio --abr 256
 
 --priority value Set process priority
 

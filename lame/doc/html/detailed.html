@@ -1490,39 +1490,58 @@
             <td>-b number</td>
         </tr>
         <tr>
-            <th colspan="2">Old compatibility settings. Meaningless</th>
+            <th colspan="2">Aliases, named after what the sound is made for. Some keep only the band
+                of sound of that channel. A filter set on the command line, before or after
+                the alias, takes the place of the alias' own. --resample 16 is used only for
+                an input at 16 kHz or more, and only by a LAME built with libsoxr.</th>
         </tr>
         <tr>
             <td>--preset phone</td>
-            <td>-b 16 -m m</td>
+            <td>--abr 16 -m m --lowpass 3.4 --highpass 0.2 --highpass-width 0.05</td>
         </tr>
         <tr>
-            <td>--preset phon+ / lw / mw-eu</td>
-            <td>-b 24 -m m</td>
+            <td>--preset phon+</td>
+            <td>--abr 24 -m m --lowpass 7 --highpass 0.095 --highpass-width 0.05</td>
+        </tr>
+        <tr>
+            <td>--preset lw</td>
+            <td>--abr 24 -m m --lowpass 4.5 --highpass 0.018 --highpass-width 0.05 --resample 16</td>
+        </tr>
+        <tr>
+            <td>--preset mw-eu</td>
+            <td>--abr 24 -m m --lowpass 6.3 --highpass 0.018 --highpass-width 0.05</td>
+        </tr>
+        <tr>
+            <td>--preset sw</td>
+            <td>--abr 24 -m m --lowpass 4.5 --highpass 0.118 --highpass-width 0.05 --resample 16</td>
         </tr>
         <tr>
             <td>--preset mw-us</td>
-            <td>-b 40 -m m</td>
+            <td>--abr 40 -m m --lowpass 10 --highpass 0.018 --highpass-width 0.05</td>
         </tr>
         <tr>
             <td>--preset voice</td>
-            <td>-b 56 -m m</td>
+            <td>--abr 56 -m m --highpass 0.095 --highpass-width 0.05</td>
         </tr>
         <tr>
             <td>--preset fm / radio</td>
-            <td>-b 112</td>
+            <td>--abr 112 --highpass 0.011 --highpass-width 0.03</td>
+        </tr>
+        <tr>
+            <td>--preset tape</td>
+            <td>--abr 112</td>
         </tr>
         <tr>
             <td>--preset hifi</td>
-            <td>-b 160</td>
+            <td>--abr 160</td>
         </tr>
         <tr>
             <td>--preset cd</td>
-            <td>-b 192</td>
+            <td>--abr 192</td>
         </tr>
         <tr>
             <td style="border-bottom:0px;">--preset studio</td>
-            <td style="border-bottom:0px;">-b 256</td>
+            <td style="border-bottom:0px;">--abr 256</td>
         </tr>
     </table>
     <p class="settingtitle">

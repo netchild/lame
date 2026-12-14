@@ -1026,14 +1026,30 @@ display_bitrates(FILE * const fp)
  * @internal
  * @brief Calls lame_init_params(), and prints the table of valid bitrates
  *        when it rejects the bitrate.
- * @param gfp  the encoder instance.
+ *
+ * Before that, in a build with libsoxr, it sets the output rate that a
+ * --preset alias asks for, if no output rate was given and the input runs at
+ * least at that rate. A LAME without libsoxr keeps the input rate.
+ *
+ * @param gfp  the encoder instance, with the input rate.
  * @return the result of lame_init_params(). -1 is the result that the table
  *         goes with.
  */
 int
 frontend_init_params(lame_global_flags * gfp)
 {
-    int const ret = lame_init_params(gfp);
+    int     ret;
+
+#ifdef HAVE_SOXR
+    {
+        int const preset_rate = frontend_config.preset_samplerate;
+
+        if (preset_rate > 0 && lame_get_out_samplerate(gfp) == 0
+            && lame_get_in_samplerate(gfp) >= preset_rate)
+            (void) lame_set_out_samplerate(gfp, preset_rate);
+    }
+#endif
+    ret = lame_init_params(gfp);
 
     if (ret == -1) {
         display_bitrates(stderr);
@@ -1152,41 +1168,89 @@ presets_longinfo_dm(FILE * msgfp)
             " or --preset 172 <input file> <output file>\n"
             " or --preset extreme <input file> <output file>\n" "\n" "\n");
     fprintf(msgfp,
-            "A few aliases are also available for ABR mode:\n"
-            "phone => 16kbps/mono        phon+/lw/mw-eu/sw => 24kbps/mono\n"
-            "mw-us => 40kbps/mono        voice => 56kbps/mono\n"
-            "fm/radio/tape => 112kbps    hifi => 160kbps\n"
-            "cd => 192kbps               studio => 256kbps\n");
+            "A few aliases are also available for ABR mode. Where a band is given,\n"
+            "the alias keeps only the sound in it:\n"
+            "phone    => 16kbps/mono   250 Hz to 3.4 kHz, sample rate 8 kHz\n"
+            "phon+    => 24kbps/mono   120 Hz to 7 kHz\n"
+            "lw       => 24kbps/mono   50 Hz to 4.5 kHz, sample rate 16 kHz\n"
+            "mw-eu    => 24kbps/mono   50 Hz to 6.3 kHz\n"
+            "sw       => 24kbps/mono   150 Hz to 4.5 kHz, sample rate 16 kHz\n"
+            "mw-us    => 40kbps/mono   50 Hz to 10 kHz\n"
+            "voice    => 56kbps/mono   above 120 Hz\n"
+            "fm/radio => 112kbps       above 30 Hz\n"
+            "tape     => 112kbps\n"
+            "hifi     => 160kbps\n"
+            "cd       => 192kbps\n"
+            "studio   => 256kbps\n");
 }
 
 
 /** The size of the name of a --preset alias, terminator included. */
 #define PRESET_ALIAS_SIZE 8
 
-/** @internal @brief A --preset alias for an ABR bitrate. */
+/**
+ * @internal
+ * @brief A --preset alias for an ABR bitrate.
+ *
+ * The filters and the output rate are set only where the command line left
+ * them at their default; 0 leaves the choice to LAME.
+ */
 typedef struct {
     char    name[PRESET_ALIAS_SIZE]; /**< the alias */
     int     kbps;             /**< the ABR bitrate */
     int     mono;             /**< 1 when the alias also selects mono */
+    int     lowpass;          /**< the lowpass cutoff in Hz, or 0 */
+    int     highpass;         /**< the lower edge of the highpass in Hz, or 0 */
+    int     highpass_width;   /**< the width of the highpass in Hz, used with highpass */
+    int     samplerate;       /**< the output rate in Hz, or 0 */
 } preset_alias;
 
 /** The aliases of --preset that select an ABR bitrate. */
 static const preset_alias preset_aliases[] = {
-    { "phone", 16, 1 },
-    { "phon+", 24, 1 }, { "lw", 24, 1 }, { "mw-eu", 24, 1 }, { "sw", 24, 1 },
-    { "mw-us", 40, 1 },
-    { "voice", 56, 1 },
-    { "fm", 112, 0 }, { "radio", 112, 0 }, { "tape", 112, 0 },
-    { "hifi", 160, 0 },
-    { "cd", 192, 0 },
-    { "studio", 256, 0 }
+    { "phone", 16, 1, 3400, 200, 50, 0 },
+    { "phon+", 24, 1, 7000, 95, 50, 0 },
+    { "lw", 24, 1, 4500, 18, 50, 16000 },
+    { "mw-eu", 24, 1, 6300, 18, 50, 0 },
+    { "sw", 24, 1, 4500, 118, 50, 16000 },
+    { "mw-us", 40, 1, 10000, 18, 50, 0 },
+    { "voice", 56, 1, 0, 95, 50, 0 },
+    { "fm", 112, 0, 0, 11, 30, 0 }, { "radio", 112, 0, 0, 11, 30, 0 },
+    { "tape", 112, 0, 0, 0, 0, 0 },
+    { "hifi", 160, 0, 0, 0, 0, 0 },
+    { "cd", 192, 0, 0, 0, 0, 0 },
+    { "studio", 256, 0, 0, 0, 0, 0 }
 };
+
+/**
+ * @internal
+ * @brief Sets the filters and the output rate of a --preset alias.
+ *
+ * A filter the command line set before the alias stays as it is, and so does
+ * one set after it, since its option is read later.
+ *
+ * @param gfp    the encoder instance.
+ * @param alias  the alias.
+ */
+static void
+presets_set_alias_filters(lame_t gfp, preset_alias const *alias)
+{
+    if (alias->lowpass > 0 && lame_get_lowpassfreq(gfp) == 0)
+        (void) lame_set_lowpassfreq(gfp, alias->lowpass);
+    if (alias->highpass > 0) {
+        if (lame_get_highpassfreq(gfp) == 0)
+            (void) lame_set_highpassfreq(gfp, alias->highpass);
+        if (lame_get_highpasswidth(gfp) < 0)
+            (void) lame_set_highpasswidth(gfp, alias->highpass_width);
+    }
+    frontend_config.preset_samplerate = alias->samplerate;
+}
 
 static int
 presets_set(lame_t gfp, int fast, int cbr, const char *preset_name, const char *ProgramName)
 {
     int     mono = 0;
     int     kbps = atoi(preset_name);
+    preset_alias const *alias = NULL;
     size_t  i;
 
     if ((strcmp(preset_name, "help") == 0) && (fast < 1)
@@ -1199,8 +1263,9 @@ presets_set(lame_t gfp, int fast, int cbr, const char *preset_name, const char *
     /*aliases for compatibility with old presets */
     for (i = 0; i < dimension_of(preset_aliases); ++i) {
         if (strncmp(preset_name, preset_aliases[i].name, PRESET_ALIAS_SIZE) == 0) {
-            kbps = preset_aliases[i].kbps;
-            mono = preset_aliases[i].mono;
+            alias = &preset_aliases[i];
+            kbps = alias->kbps;
+            mono = alias->mono;
             break;
         }
     }
@@ -1241,6 +1306,8 @@ presets_set(lame_t gfp, int fast, int cbr, const char *preset_name, const char *
             if (mono == 1) {
                 lame_set_mode(gfp, MONO);
             }
+            if (alias != NULL)
+                presets_set_alias_filters(gfp, alias);
 
             return 0;
 

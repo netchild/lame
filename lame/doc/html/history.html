@@ -53,6 +53,28 @@
 			        band flat within 0.5 dB, and nothing audible folds
 			        back. Requested in feature ticket
 			        <i class="ticket">[ #25 ]</i>.</span></li>
+			    <li><span class="quality">The presets for speech and for
+			        radio filter the sound like the channel they are
+			        named after. The speech presets remove the bass,
+			        which makes speech clearer and takes out the pops
+			        of P and B. <i>phone</i> keeps the band of a
+			        telephone line. <i>lw</i>, <i>mw-eu</i> and
+			        <i>sw</i> no longer share the settings of
+			        <i>phon+</i>.</span>
+			        <table class="quality">
+			          <tr><th>Preset</th><th>Bass removed below</th><th>Treble removed above</th></tr>
+			          <tr><td>phone</td><td>250 Hz</td><td>3.4 kHz</td></tr>
+			          <tr><td>phon+</td><td>120 Hz</td><td>7 kHz</td></tr>
+			          <tr><td>voice</td><td>120 Hz</td><td>unchanged</td></tr>
+			          <tr><td>lw</td><td>50 Hz</td><td>4.5 kHz</td></tr>
+			          <tr><td>mw-eu</td><td>50 Hz</td><td>6.3 kHz</td></tr>
+			          <tr><td>sw</td><td>150 Hz</td><td>4.5 kHz</td></tr>
+			          <tr><td>mw-us</td><td>50 Hz</td><td>10 kHz</td></tr>
+			          <tr><td>fm, radio</td><td>30 Hz</td><td>unchanged</td></tr>
+			        </table>
+			        <span class="quality">The <i>--highpass</i> option now
+			        also works below the frequency at which it used to
+			        switch itself off.</span></li>
 			</ul>
 		    </li>
 		    <li><b>libmp3lame</b>

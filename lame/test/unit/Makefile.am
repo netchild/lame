@@ -59,8 +59,8 @@ TESTS += test_pkgconfig.sh
 # times --preserve-modtime gives an output whose writing failed, the exit
 # status for an output whose end could not be written, the ReplayGain
 # frames at the largest ID3v2 padding, an MP3 shorter than the delay
-# and padding in its LAME tag, album art read from a pipe, and the rates the
-# frontend resamples to.
+# and padding in its LAME tag, album art read from a pipe, the rates the
+# frontend resamples to, and the filters and the rate of the --preset aliases.
 # These drive the built lame binary rather
 # than the library, so they need the source root for the test input as well as
 # the build root for the binary; both are exported below. They run only where
@@ -80,6 +80,7 @@ TESTS += test_replaygain_pad_max.sh
 TESTS += test_short_mp3.sh
 TESTS += test_albumart_pipe.sh
 TESTS += test_resample_rates.sh
+TESTS += test_preset_alias.sh
 endif
 # The exit status of mp3rtp. It skips where mp3rtp is not built.
 if HAVE_SOCKETS
@@ -672,4 +673,4 @@ EXTRA_DIST += test_exit_status.sh test_swap_channel.sh test_pipe_length.sh test_
 	test_preset_range.sh test_nogap_files.sh test_brhist_cbr.sh \
 	test_nogap_failures.sh test_decode_swap.sh test_preserve_modtime.sh \
 	test_output_complete.sh test_replaygain_pad_max.sh test_short_mp3.sh \
-	test_albumart_pipe.sh test_resample_rates.sh
+	test_albumart_pipe.sh test_resample_rates.sh test_preset_alias.sh
