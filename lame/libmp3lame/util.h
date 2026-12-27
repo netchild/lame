@@ -223,12 +223,6 @@ extern  "C" {
      *
      *  There are two windows, because the psychoacoustic model analyzes at two
      *  time resolutions.
-     *
-     *  \todo Measure whether the long-block window matters. No measurement is
-     *        known. The windows differ a lot in how much a strong component
-     *        leaks into neighboring bins. The model estimates tonality from the
-     *        ratio of the peak of a band to its mean. So the window affects the
-     *        tonality estimate and every threshold computed from it.
      */
     typedef struct {
         FLOAT   window[BLKSIZE];                /**< Blackman window of the long block */
