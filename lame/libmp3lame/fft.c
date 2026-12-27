@@ -420,4 +420,9 @@ init_fft(lame_internal_flags * const gfc)
         gfc->fft_real = fft_real_sse2;
     }
 #endif
+#if defined( HAVE_AVX2_INTRINSICS )
+    if (vector_implementation(gfc) >= VECTOR_IMPL_AVX2) {
+        gfc->fft_real = fft_real_avx2;
+    }
+#endif
 }

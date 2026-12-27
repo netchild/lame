@@ -5,7 +5,8 @@
  *
  * Every output line is compared with a sum over the samples in double
  * precision, for the long and the three short blocks, for both channels and
- * for every form of the transform. The reference is written in this file from the definition of the transform and
+ * for every form of the transform that the build has and the CPU can run. The
+ * reference is written in this file from the definition of the transform and
  * shares no code or table with fft.c.
  */
 
@@ -28,6 +29,7 @@
 #include "encoder.h"
 #include "util.h"
 #include "fft.h"
+#include "test_cpu_probe.h"
 
 /** Largest accepted error, relative to the root of the energy of all lines. */
 #define MAX_REL_ERROR 5e-7
@@ -58,10 +60,30 @@ static const struct {
 #if defined( HAVE_SSE2_INTRINSICS )
     { "SSE2", VECTOR_IMPL_SSE2 },
 #endif
+#if defined( HAVE_AVX2_INTRINSICS )
+    { "AVX2", VECTOR_IMPL_AVX2 },
+#endif
 };
 
 /** The number of forms. */
 #define FORM_COUNT ((int) (sizeof forms / sizeof forms[0]))
+
+/**
+ * @brief Checks whether the CPU can run a form.
+ *
+ * @param form  the index into #forms.
+ * @return 1 if it can, 0 if not.
+ */
+static int
+form_runs(LAME_UNUSED int form)
+{
+#if defined( HAVE_AVX2_INTRINSICS )
+    if (forms[form].impl == VECTOR_IMPL_AVX2) {
+        return have_avx2();
+    }
+#endif
+    return 1;
+}
 
 /**
  * @brief Fills the samples of one channel.
@@ -189,8 +211,13 @@ test_lines(LAME_UNUSED void **state)
     int form, sig, chn, b, k;
 
     for (form = 0; form < FORM_COUNT; form++) {
-        lame_internal_flags *gfc = make_encoder(forms[form].impl);
+        lame_internal_flags *gfc;
 
+        if (!form_runs(form)) {
+            print_message("the CPU cannot run the %s form\n", forms[form].name);
+            continue;
+        }
+        gfc = make_encoder(forms[form].impl);
         for (sig = 0; sig < SIG_COUNT; sig++) {
             /* another signal in the other channel, and another alignment */
             sample_t const *buffer[2];

@@ -92,6 +92,9 @@
     <ClCompile Include="..\libmp3lame\vector\xmm_fft.c">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="..\libmp3lame\vector\avx2_fft.c">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="..\libmp3lame\vector\avx512_quantize_lines.c">
       <Filter>Source</Filter>
     </ClCompile>
