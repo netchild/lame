@@ -32,6 +32,9 @@
 /* Define if AVX-512 intrinsics work. */
 #undef HAVE_AVX512_INTRINSICS
 
+/* Define if the C11 atomic operations work. */
+#undef HAVE_C11_ATOMICS
+
 /* Define to 1 if you have the <dlfcn.h> header file. */
 #undef HAVE_DLFCN_H
 
@@ -117,6 +120,9 @@
 
 /* Define if socket, getaddrinfo and inet_ntop are usable */
 #undef HAVE_SOCKET
+
+/* set to 1 if you have libsoxr */
+#undef HAVE_SOXR
 
 /* Define if SSE2 intrinsics work. */
 #undef HAVE_SSE2_INTRINSICS

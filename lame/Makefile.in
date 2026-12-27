@@ -391,6 +391,8 @@ psdir = @psdir@
 runstatedir = @runstatedir@
 sbindir = @sbindir@
 sharedstatedir = @sharedstatedir@
+soxr_CFLAGS = @soxr_CFLAGS@
+soxr_LIBS = @soxr_LIBS@
 srcdir = @srcdir@
 sysconfdir = @sysconfdir@
 target_alias = @target_alias@
@@ -399,7 +401,7 @@ top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
 AUTOMAKE_OPTIONS = 1.15 foreign
 ACLOCAL_AMFLAGS = -I m4
-SUBDIRS = mpglib libmp3lame frontend Dll doc include misc dshow ACM \
+SUBDIRS = libmp3lame frontend Dll doc include misc dshow ACM \
 	mac vc_solution test
 
 CLEANFILES = testcase.new.mp3
@@ -416,7 +418,6 @@ EXTRA_DIST = \
 	STYLEGUIDE \
 	USAGE \
 	configMS.h \
-	debian \
 	lame.bat \
 	testcase.mp3 \
 	testcase.wav \
@@ -440,6 +441,7 @@ EXTRA_DIST = \
 	maintainer/gen-build-matrix.sh \
 	maintainer/gen-build-matrix.ps1 \
 	maintainer/setup-windows-deps.ps1 \
+	maintainer/build-soxr.ps1 \
 	maintainer/smoke-clients.ps1 \
 	maintainer/perf-compare.sh \
 	maintainer/setup-quality-corpus.sh \

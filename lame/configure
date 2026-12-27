@@ -689,8 +689,10 @@ INTERNAL_OPTS_FALSE
 INTERNAL_OPTS_TRUE
 WITH_LAME_FRONTEND_FALSE
 WITH_LAME_FRONTEND_TRUE
-LIB_WITH_DECODER_FALSE
-LIB_WITH_DECODER_TRUE
+WITH_SOXR_FALSE
+WITH_SOXR_TRUE
+soxr_LIBS
+soxr_CFLAGS
 mpg123_LIBS
 mpg123_CFLAGS
 SNDFILE_LIBS
@@ -859,6 +861,7 @@ with_fileio
 enable_analyzer_hooks
 enable_mp3x
 enable_decoder
+enable_soxr
 enable_frontend
 enable_mp3rtp
 enable_ipv6
@@ -891,6 +894,8 @@ SNDFILE_CFLAGS
 SNDFILE_LIBS
 mpg123_CFLAGS
 mpg123_LIBS
+soxr_CFLAGS
+soxr_LIBS
 CPP
 CMOCKA_CFLAGS
 CMOCKA_LIBS'
@@ -1548,6 +1553,7 @@ Optional Features:
   --disable-analyzer-hooks Exclude analyzer hooks
   --enable-mp3x           Build GTK4 frame analyzer default=no
   --disable-decoder          Exclude mpg123 decoder
+  --disable-soxr          Build without libsoxr; LAME then does not resample
   --disable-frontend      Do not build the lame executable default=build
   --enable-mp3rtp         Build mp3rtp default=no
   --disable-ipv6          Build mp3rtp for IPv4 destinations only (IPv6 and
@@ -1611,6 +1617,8 @@ Some influential environment variables:
   mpg123_CFLAGS
               C compiler flags for mpg123, overriding pkg-config
   mpg123_LIBS linker flags for mpg123, overriding pkg-config
+  soxr_CFLAGS C compiler flags for soxr, overriding pkg-config
+  soxr_LIBS   linker flags for soxr, overriding pkg-config
   CPP         C preprocessor
   CMOCKA_CFLAGS
               C compiler flags for CMOCKA, overriding pkg-config
@@ -18053,6 +18061,40 @@ then :
 fi
 
 
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for C11 atomics" >&5
+printf %s "checking for C11 atomics... " >&6; }
+cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+#include <stdatomic.h>
+static atomic_int ready;
+
+int
+main (void)
+{
+
+	atomic_store_explicit(&ready, 1, memory_order_release);
+	return !atomic_load_explicit(&ready, memory_order_acquire);
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+
+printf '%s\n' "#define HAVE_C11_ATOMICS 1" >>confdefs.h
+
+	 { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf '%s\n' "yes" >&6; }
+else case e in #(
+  e) { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf '%s\n' "no" >&6; } ;;
+esac
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+
 if test "X${ac_cv_func_strtol}" != "Xyes"; then
 	as_fn_error $? "function strtol is mandatory" "$LINENO" 5
 fi
@@ -18832,7 +18874,6 @@ fi
 
 { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking use of external mpg123 decoder" >&5
 printf %s "checking use of external mpg123 decoder... " >&6; }
-LIB_WITH_DECODER=false
 if test "${HAVE_MPG123}" = "yes" && test "${CONFIG_DECODER}" != "no"; then
 	{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: yes" >&5
 printf '%s\n' "yes" >&6; }
@@ -18851,12 +18892,117 @@ else
 printf '%s\n' "${CONFIG_DECODER}" >&6; }
 	fi
 fi
- if ${LIB_WITH_DECODER}; then
-  LIB_WITH_DECODER_TRUE=
-  LIB_WITH_DECODER_FALSE='#'
+
+
+pkg_failed=no
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for soxr >= 0.1.3" >&5
+printf %s "checking for soxr >= 0.1.3... " >&6; }
+
+if test -n "$soxr_CFLAGS"; then
+    pkg_cv_soxr_CFLAGS="$soxr_CFLAGS"
+ elif test -n "$PKG_CONFIG"; then
+    if test -n "$PKG_CONFIG" && \
+    { { printf '%s\n' "$as_me:${as_lineno-$LINENO}: \$PKG_CONFIG --exists --print-errors \"soxr >= 0.1.3\""; } >&5
+  ($PKG_CONFIG --exists --print-errors "soxr >= 0.1.3") 2>&5
+  ac_status=$?
+  printf '%s\n' "$as_me:${as_lineno-$LINENO}: \$? = $ac_status" >&5
+  test $ac_status = 0; }; then
+  pkg_cv_soxr_CFLAGS=`$PKG_CONFIG --cflags "soxr >= 0.1.3" 2>/dev/null`
+		      test "x$?" != "x0" && pkg_failed=yes
 else
-  LIB_WITH_DECODER_TRUE='#'
-  LIB_WITH_DECODER_FALSE=
+  pkg_failed=yes
+fi
+ else
+    pkg_failed=untried
+fi
+if test -n "$soxr_LIBS"; then
+    pkg_cv_soxr_LIBS="$soxr_LIBS"
+ elif test -n "$PKG_CONFIG"; then
+    if test -n "$PKG_CONFIG" && \
+    { { printf '%s\n' "$as_me:${as_lineno-$LINENO}: \$PKG_CONFIG --exists --print-errors \"soxr >= 0.1.3\""; } >&5
+  ($PKG_CONFIG --exists --print-errors "soxr >= 0.1.3") 2>&5
+  ac_status=$?
+  printf '%s\n' "$as_me:${as_lineno-$LINENO}: \$? = $ac_status" >&5
+  test $ac_status = 0; }; then
+  pkg_cv_soxr_LIBS=`$PKG_CONFIG --libs "soxr >= 0.1.3" 2>/dev/null`
+		      test "x$?" != "x0" && pkg_failed=yes
+else
+  pkg_failed=yes
+fi
+ else
+    pkg_failed=untried
+fi
+
+
+
+if test $pkg_failed = yes; then
+        { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf '%s\n' "no" >&6; }
+
+if $PKG_CONFIG --atleast-pkgconfig-version 0.20; then
+        _pkg_short_errors_supported=yes
+else
+        _pkg_short_errors_supported=no
+fi
+        if test $_pkg_short_errors_supported = yes; then
+                soxr_PKG_ERRORS=`$PKG_CONFIG --short-errors --print-errors --cflags --libs "soxr >= 0.1.3" 2>&1`
+        else
+                soxr_PKG_ERRORS=`$PKG_CONFIG --print-errors --cflags --libs "soxr >= 0.1.3" 2>&1`
+        fi
+        # Put the nasty error message in config.log where it belongs
+        echo "$soxr_PKG_ERRORS" >&5
+
+        HAVE_SOXR="no"
+elif test $pkg_failed = untried; then
+        { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf '%s\n' "no" >&6; }
+        HAVE_SOXR="no"
+else
+        soxr_CFLAGS=$pkg_cv_soxr_CFLAGS
+        soxr_LIBS=$pkg_cv_soxr_LIBS
+        { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf '%s\n' "yes" >&6; }
+        HAVE_SOXR="yes"
+fi
+
+# Check whether --enable-soxr was given.
+if test ${enable_soxr+y}
+then :
+  enableval=$enable_soxr; CONFIG_SOXR="${enableval}"
+else case e in #(
+  e) CONFIG_SOXR="yes" ;;
+esac
+fi
+
+
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking use of libsoxr for resampling" >&5
+printf %s "checking use of libsoxr for resampling... " >&6; }
+if test "${HAVE_SOXR}" = "yes" && test "${CONFIG_SOXR}" != "no"; then
+	{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf '%s\n' "yes" >&6; }
+
+printf '%s\n' "#define HAVE_SOXR 1" >>confdefs.h
+
+	FRONTEND_LDADD="$soxr_LIBS $FRONTEND_LDADD"
+	LIBMP3LAME_LDADD="$soxr_LIBS $LIBMP3LAME_LDADD"
+	LAME_CPPFLAGS="$soxr_CFLAGS $LAME_CPPFLAGS"
+		PC_REQUIRES_PRIVATE="soxr >= 0.1.3 ${PC_REQUIRES_PRIVATE}"
+	soxr_state=yes
+else
+	if test "${CONFIG_SOXR}" = "no" ; then
+		{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf '%s\n' "no" >&6; }
+		soxr_state="no (disabled), no resampling"
+	else
+		as_fn_error $? "no, libsoxr not found; install it, or configure with --disable-soxr to build a LAME that does not resample" "$LINENO" 5
+	fi
+fi
+ if test "${soxr_state}" = "yes"; then
+  WITH_SOXR_TRUE=
+  WITH_SOXR_FALSE='#'
+else
+  WITH_SOXR_TRUE='#'
+  WITH_SOXR_FALSE=
 fi
 
 
@@ -21033,7 +21179,7 @@ fi
 fi
 
 lame_iconv_incs=
-for lame_iconv_opt in ${GTK_CFLAGS} ${mpg123_CFLAGS} ${SNDFILE_CFLAGS}; do
+for lame_iconv_opt in ${GTK_CFLAGS} ${mpg123_CFLAGS} ${soxr_CFLAGS} ${SNDFILE_CFLAGS}; do
 	case ${lame_iconv_opt} in
 	-I*)
 		case " ${lame_iconv_incs} " in
@@ -21044,7 +21190,7 @@ for lame_iconv_opt in ${GTK_CFLAGS} ${mpg123_CFLAGS} ${SNDFILE_CFLAGS}; do
 	esac
 done
 lame_iconv_libdirs=
-for lame_iconv_opt in ${GTK_LIBS} ${mpg123_LIBS} ${SNDFILE_LIBS}; do
+for lame_iconv_opt in ${GTK_LIBS} ${mpg123_LIBS} ${soxr_LIBS} ${SNDFILE_LIBS}; do
 	case ${lame_iconv_opt} in
 	-L*)
 		case " ${lame_iconv_libdirs} " in
@@ -22564,7 +22710,7 @@ fi
 
 
 
-ac_config_files="$ac_config_files Makefile test/Makefile test/unit/Makefile libmp3lame/Makefile libmp3lame/lame.pc libmp3lame/vector/Makefile frontend/Makefile mpglib/Makefile doc/Makefile doc/html/Makefile doc/man/Makefile include/Makefile Dll/Makefile misc/Makefile dshow/Makefile ACM/Makefile ACM/ADbg/Makefile ACM/ddk/Makefile ACM/tinyxml/Makefile mac/Makefile vc_solution/Makefile"
+ac_config_files="$ac_config_files Makefile test/Makefile test/unit/Makefile libmp3lame/Makefile libmp3lame/lame.pc libmp3lame/vector/Makefile frontend/Makefile doc/Makefile doc/html/Makefile doc/man/Makefile include/Makefile Dll/Makefile misc/Makefile dshow/Makefile ACM/Makefile ACM/ADbg/Makefile ACM/ddk/Makefile ACM/tinyxml/Makefile mac/Makefile vc_solution/Makefile"
 
 
 cat >confcache <<\_ACEOF
@@ -22690,8 +22836,8 @@ then :
   enableval=$enable_year2038;
 fi
 
-if test -z "${LIB_WITH_DECODER_TRUE}" && test -z "${LIB_WITH_DECODER_FALSE}"; then
-  as_fn_error $? "conditional \"LIB_WITH_DECODER\" was never defined.
+if test -z "${WITH_SOXR_TRUE}" && test -z "${WITH_SOXR_FALSE}"; then
+  as_fn_error $? "conditional \"WITH_SOXR\" was never defined.
 Usually this means the macro was only invoked conditionally." "$LINENO" 5
 fi
 if test -z "${WITH_LAME_FRONTEND_TRUE}" && test -z "${WITH_LAME_FRONTEND_FALSE}"; then
@@ -23605,7 +23751,6 @@ do
     "libmp3lame/lame.pc") CONFIG_FILES="$CONFIG_FILES libmp3lame/lame.pc" ;;
     "libmp3lame/vector/Makefile") CONFIG_FILES="$CONFIG_FILES libmp3lame/vector/Makefile" ;;
     "frontend/Makefile") CONFIG_FILES="$CONFIG_FILES frontend/Makefile" ;;
-    "mpglib/Makefile") CONFIG_FILES="$CONFIG_FILES mpglib/Makefile" ;;
     "doc/Makefile") CONFIG_FILES="$CONFIG_FILES doc/Makefile" ;;
     "doc/html/Makefile") CONFIG_FILES="$CONFIG_FILES doc/html/Makefile" ;;
     "doc/man/Makefile") CONFIG_FILES="$CONFIG_FILES doc/man/Makefile" ;;
@@ -24977,6 +25122,7 @@ echo "    unit tests ............ ${enable_unit_tests:-no}"
 echo ""
 echo "    optional libraries"
 echo "      libmpg123 ........... ${HAVE_MPG123:-no}"
+echo "      libsoxr ............. ${soxr_state}"
 echo "      libsndfile .......... ${sndfile_state}"
 echo "      terminal library .... ${termcap_state}"
 echo "      GTK4 (>= 4.10) ...... ${HAVE_GTK:-no}"

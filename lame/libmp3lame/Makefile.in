@@ -154,10 +154,8 @@ am__v_lt_1 =
 libmp3lame_la_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
 	$(LIBTOOLFLAGS) --mode=link $(CCLD) $(AM_CFLAGS) $(CFLAGS) \
 	$(libmp3lame_la_LDFLAGS) $(LDFLAGS) -o $@
-@LIB_WITH_DECODER_TRUE@am__DEPENDENCIES_1 = $(top_builddir)/mpglib/libmpgdecoder.la
-am__DEPENDENCIES_2 =
-libmp3lame_la_DEPENDENCIES = $(vector_ldadd) $(am__DEPENDENCIES_1) \
-	$(am__DEPENDENCIES_2)
+am__DEPENDENCIES_1 =
+libmp3lame_la_DEPENDENCIES = $(vector_ldadd) $(am__DEPENDENCIES_1)
 AM_V_P = $(am__v_P_@AM_V@)
 am__v_P_ = $(am__v_P_@AM_DEFAULT_V@)
 am__v_P_0 = false
@@ -439,6 +437,8 @@ psdir = @psdir@
 runstatedir = @runstatedir@
 sbindir = @sbindir@
 sharedstatedir = @sharedstatedir@
+soxr_CFLAGS = @soxr_CFLAGS@
+soxr_LIBS = @soxr_LIBS@
 srcdir = @srcdir@
 sysconfdir = @sysconfdir@
 target_alias = @target_alias@
@@ -452,9 +452,7 @@ lib_LTLIBRARIES = libmp3lame.la
 @WITH_VECTOR_TRUE@@WITH_XMM_TRUE@vector_ldadd = $(top_builddir)/libmp3lame/vector/liblamevectorroutines.la \
 @WITH_VECTOR_TRUE@@WITH_XMM_TRUE@	$(am__append_1) \
 @WITH_VECTOR_TRUE@@WITH_XMM_TRUE@	$(am__append_2)
-@LIB_WITH_DECODER_FALSE@decoder_ldadd = 
-@LIB_WITH_DECODER_TRUE@decoder_ldadd = $(top_builddir)/mpglib/libmpgdecoder.la
-libmp3lame_la_LIBADD = $(vector_ldadd) $(decoder_ldadd) \
+libmp3lame_la_LIBADD = $(vector_ldadd) \
 			@LIBMP3LAME_LDADD@ $(CONFIG_MATH_LIB)
 
 @WITH_EXPORT_LIST_FALSE@export_list_flags = 
@@ -498,13 +496,13 @@ noinst_HEADERS = \
 	bitstream.h \
 	encoder.h \
 	fft.h \
-	fft_pvt.h \
 	gain_analysis.h \
 	id3tag.h \
 	l3side.h \
 	lame-analysis.h \
 	lame_global_flags.h \
 	machine.h \
+	mpglib.h \
 	newmdct.h \
 	obsolete_api.h \
 	psymodel.h \

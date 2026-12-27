@@ -96,6 +96,7 @@ host_triplet = @host@
 @ENABLE_UNIT_TESTS_TRUE@	test_get_audio_wav$(EXEEXT) \
 @ENABLE_UNIT_TESTS_TRUE@	test_get_audio_float$(EXEEXT) \
 @ENABLE_UNIT_TESTS_TRUE@	test_get_audio_truncated$(EXEEXT) \
+@ENABLE_UNIT_TESTS_TRUE@	test_frontend_resample$(EXEEXT) \
 @ENABLE_UNIT_TESTS_TRUE@	test_parse_pathlen$(EXEEXT) \
 @ENABLE_UNIT_TESTS_TRUE@	test_encode_error_text$(EXEEXT) \
 @ENABLE_UNIT_TESTS_TRUE@	test_classify_suffix$(EXEEXT) \
@@ -125,8 +126,8 @@ host_triplet = @host@
 @ENABLE_UNIT_TESTS_TRUE@	test_decoder_init_fail$(EXEEXT) \
 @ENABLE_UNIT_TESTS_TRUE@	test_bitstream_reservoir$(EXEEXT) \
 @ENABLE_UNIT_TESTS_TRUE@	test_lametag_room$(EXEEXT) \
-@ENABLE_UNIT_TESTS_TRUE@	$(am__EXEEXT_1) $(am__EXEEXT_2) \
-@ENABLE_UNIT_TESTS_TRUE@	$(am__EXEEXT_3)
+@ENABLE_UNIT_TESTS_TRUE@	test_fft$(EXEEXT) $(am__EXEEXT_1) \
+@ENABLE_UNIT_TESTS_TRUE@	$(am__EXEEXT_2) $(am__EXEEXT_3)
 
 # The vectorised routines exist only where the vector code was built, so there
 # is nothing to test otherwise.
@@ -146,7 +147,8 @@ host_triplet = @host@
 # times --preserve-modtime gives an output whose writing failed, the exit
 # status for an output whose end could not be written, the ReplayGain
 # frames at the largest ID3v2 padding, an MP3 shorter than the delay
-# and padding in its LAME tag, and album art read from a pipe.
+# and padding in its LAME tag, album art read from a pipe, the rates the
+# frontend resamples to, and the filters and the rate of the --preset aliases.
 # These drive the built lame binary rather
 # than the library, so they need the source root for the test input as well as
 # the build root for the binary; both are exported below. They run only where
@@ -163,15 +165,19 @@ host_triplet = @host@
 @ENABLE_UNIT_TESTS_TRUE@@WITH_LAME_FRONTEND_TRUE@	test_output_complete.sh \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_LAME_FRONTEND_TRUE@	test_replaygain_pad_max.sh \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_LAME_FRONTEND_TRUE@	test_short_mp3.sh \
-@ENABLE_UNIT_TESTS_TRUE@@WITH_LAME_FRONTEND_TRUE@	test_albumart_pipe.sh
+@ENABLE_UNIT_TESTS_TRUE@@WITH_LAME_FRONTEND_TRUE@	test_albumart_pipe.sh \
+@ENABLE_UNIT_TESTS_TRUE@@WITH_LAME_FRONTEND_TRUE@	test_resample_rates.sh \
+@ENABLE_UNIT_TESTS_TRUE@@WITH_LAME_FRONTEND_TRUE@	test_preset_alias.sh
 # The exit status of mp3rtp. It skips where mp3rtp is not built.
 @ENABLE_UNIT_TESTS_TRUE@@HAVE_SOCKETS_TRUE@am__append_5 = test_mp3rtp_status.sh
-@ENABLE_UNIT_TESTS_TRUE@@INTERNAL_OPTS_TRUE@am__append_6 = -DLAME_INTERNAL_OPTIONS
-@ENABLE_UNIT_TESTS_TRUE@@WITH_AVX2_TRUE@@WITH_XMM_TRUE@am__append_7 = $(top_builddir)/libmp3lame/vector/liblamevectoravx2.la
-@ENABLE_UNIT_TESTS_TRUE@@WITH_AVX2_TRUE@@WITH_XMM_TRUE@am__append_8 = $(top_builddir)/libmp3lame/vector/liblamevectoravx2.la
-@ENABLE_UNIT_TESTS_TRUE@@WITH_AVX512_TRUE@@WITH_XMM_TRUE@am__append_9 = $(top_builddir)/libmp3lame/vector/liblamevectoravx512.la
+@ENABLE_UNIT_TESTS_TRUE@@WITH_SOXR_TRUE@am__append_6 = with_soxr=yes; export with_soxr;
+@ENABLE_UNIT_TESTS_TRUE@@WITH_SOXR_FALSE@am__append_7 = with_soxr=no; export with_soxr;
+@ENABLE_UNIT_TESTS_TRUE@@INTERNAL_OPTS_TRUE@am__append_8 = -DLAME_INTERNAL_OPTIONS
+@ENABLE_UNIT_TESTS_TRUE@@WITH_AVX2_TRUE@@WITH_XMM_TRUE@am__append_9 = $(top_builddir)/libmp3lame/vector/liblamevectoravx2.la
 @ENABLE_UNIT_TESTS_TRUE@@WITH_AVX2_TRUE@@WITH_XMM_TRUE@am__append_10 = $(top_builddir)/libmp3lame/vector/liblamevectoravx2.la
 @ENABLE_UNIT_TESTS_TRUE@@WITH_AVX512_TRUE@@WITH_XMM_TRUE@am__append_11 = $(top_builddir)/libmp3lame/vector/liblamevectoravx512.la
+@ENABLE_UNIT_TESTS_TRUE@@WITH_AVX2_TRUE@@WITH_XMM_TRUE@am__append_12 = $(top_builddir)/libmp3lame/vector/liblamevectoravx2.la
+@ENABLE_UNIT_TESTS_TRUE@@WITH_AVX512_TRUE@@WITH_XMM_TRUE@am__append_13 = $(top_builddir)/libmp3lame/vector/liblamevectoravx512.la
 subdir = test/unit
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/m4/host-cpu-c-abi.m4 \
@@ -259,6 +265,13 @@ test_encode_mono_interleaved_OBJECTS =  \
 am__test_encode_nonfinite_SOURCES_DIST = test_encode_nonfinite.c
 @ENABLE_UNIT_TESTS_TRUE@am_test_encode_nonfinite_OBJECTS = test_encode_nonfinite-test_encode_nonfinite.$(OBJEXT)
 test_encode_nonfinite_OBJECTS = $(am_test_encode_nonfinite_OBJECTS)
+am__test_fft_SOURCES_DIST = test_fft.c
+@ENABLE_UNIT_TESTS_TRUE@am_test_fft_OBJECTS =  \
+@ENABLE_UNIT_TESTS_TRUE@	test_fft-test_fft.$(OBJEXT)
+test_fft_OBJECTS = $(am_test_fft_OBJECTS)
+test_fft_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) \
+	$(LIBTOOLFLAGS) --mode=link $(CCLD) $(AM_CFLAGS) $(CFLAGS) \
+	$(test_fft_LDFLAGS) $(LDFLAGS) -o $@
 am__test_file_times_SOURCES_DIST = test_file_times.c \
 	$(top_srcdir)/frontend/lametime.c
 am__dirstamp = $(am__leading_dot)dirstamp
@@ -268,6 +281,11 @@ test_file_times_OBJECTS = $(am_test_file_times_OBJECTS)
 am__test_free_format_SOURCES_DIST = test_free_format.c
 @ENABLE_UNIT_TESTS_TRUE@am_test_free_format_OBJECTS = test_free_format-test_free_format.$(OBJEXT)
 test_free_format_OBJECTS = $(am_test_free_format_OBJECTS)
+am__test_frontend_resample_SOURCES_DIST = test_frontend_resample.c \
+	test_stubs.c
+@ENABLE_UNIT_TESTS_TRUE@am_test_frontend_resample_OBJECTS = test_frontend_resample-test_frontend_resample.$(OBJEXT) \
+@ENABLE_UNIT_TESTS_TRUE@	test_frontend_resample-test_stubs.$(OBJEXT)
+test_frontend_resample_OBJECTS = $(am_test_frontend_resample_OBJECTS)
 am__test_gain_analysis_SOURCES_DIST = test_gain_analysis.c
 @ENABLE_UNIT_TESTS_TRUE@am_test_gain_analysis_OBJECTS = test_gain_analysis-test_gain_analysis.$(OBJEXT)
 test_gain_analysis_OBJECTS = $(am_test_gain_analysis_OBJECTS)
@@ -401,15 +419,15 @@ am__DEPENDENCIES_1 =
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@test_calc_sfb_noise_vector_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(top_builddir)/libmp3lame/vector/liblamevectorroutines.la \
-@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_10) \
-@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_11)
+@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_12) \
+@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_13)
 @ENABLE_UNIT_TESTS_TRUE@@WITH_NEON_TRUE@test_choose_table_neon_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_NEON_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_NEON_TRUE@	$(top_builddir)/libmp3lame/vector/liblamevectorneon.la
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@test_choose_table_vector_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(top_builddir)/libmp3lame/vector/liblamevectorroutines.la \
-@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_7)
+@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_9)
 @ENABLE_UNIT_TESTS_TRUE@test_classify_suffix_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
@@ -439,30 +457,43 @@ am__DEPENDENCIES_1 =
 @ENABLE_UNIT_TESTS_TRUE@test_encode_nonfinite_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la
+@ENABLE_UNIT_TESTS_TRUE@test_fft_DEPENDENCIES = $(am__DEPENDENCIES_1) \
+@ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la
 @ENABLE_UNIT_TESTS_TRUE@test_file_times_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1)
 @ENABLE_UNIT_TESTS_TRUE@test_free_format_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la
+@ENABLE_UNIT_TESTS_TRUE@@WITH_SOXR_TRUE@am__DEPENDENCIES_2 =  \
+@ENABLE_UNIT_TESTS_TRUE@@WITH_SOXR_TRUE@	$(am__DEPENDENCIES_1)
+@ENABLE_UNIT_TESTS_TRUE@test_frontend_resample_DEPENDENCIES =  \
+@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
+@ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
+@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
+@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_2)
 @ENABLE_UNIT_TESTS_TRUE@test_gain_analysis_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la
 @ENABLE_UNIT_TESTS_TRUE@test_get_audio_aiff_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
-@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1)
+@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
+@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_2)
 @ENABLE_UNIT_TESTS_TRUE@test_get_audio_float_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
-@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1)
+@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
+@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_2)
 @ENABLE_UNIT_TESTS_TRUE@test_get_audio_truncated_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
-@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1)
+@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
+@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_2)
 @ENABLE_UNIT_TESTS_TRUE@test_get_audio_wav_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
-@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1)
+@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
+@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_2)
 @ENABLE_UNIT_TESTS_TRUE@test_help_exit_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
@@ -497,8 +528,8 @@ am__DEPENDENCIES_1 =
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@test_quantize_lines_vector_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(top_builddir)/libmp3lame/vector/liblamevectorroutines.la \
-@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_8) \
-@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_9)
+@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_10) \
+@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_11)
 @ENABLE_UNIT_TESTS_TRUE@test_quantize_pe_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la
@@ -553,8 +584,11 @@ am__depfiles_remade = $(top_builddir)/frontend/$(DEPDIR)/test_file_times-lametim
 	./$(DEPDIR)/test_encode_error_text-test_encode_error_text.Po \
 	./$(DEPDIR)/test_encode_mono_interleaved-test_encode_mono_interleaved.Po \
 	./$(DEPDIR)/test_encode_nonfinite-test_encode_nonfinite.Po \
+	./$(DEPDIR)/test_fft-test_fft.Po \
 	./$(DEPDIR)/test_file_times-test_file_times.Po \
 	./$(DEPDIR)/test_free_format-test_free_format.Po \
+	./$(DEPDIR)/test_frontend_resample-test_frontend_resample.Po \
+	./$(DEPDIR)/test_frontend_resample-test_stubs.Po \
 	./$(DEPDIR)/test_gain_analysis-test_gain_analysis.Po \
 	./$(DEPDIR)/test_get_audio_aiff-test_get_audio_aiff.Po \
 	./$(DEPDIR)/test_get_audio_aiff-test_stubs.Po \
@@ -616,9 +650,11 @@ SOURCES = $(test_bitstream_headers_SOURCES) \
 	$(test_encode_api_SOURCES) $(test_encode_clipgain_SOURCES) \
 	$(test_encode_error_text_SOURCES) \
 	$(test_encode_mono_interleaved_SOURCES) \
-	$(test_encode_nonfinite_SOURCES) $(test_file_times_SOURCES) \
-	$(test_free_format_SOURCES) $(test_gain_analysis_SOURCES) \
-	$(test_get_audio_aiff_SOURCES) $(test_get_audio_float_SOURCES) \
+	$(test_encode_nonfinite_SOURCES) $(test_fft_SOURCES) \
+	$(test_file_times_SOURCES) $(test_free_format_SOURCES) \
+	$(test_frontend_resample_SOURCES) \
+	$(test_gain_analysis_SOURCES) $(test_get_audio_aiff_SOURCES) \
+	$(test_get_audio_float_SOURCES) \
 	$(test_get_audio_truncated_SOURCES) \
 	$(test_get_audio_wav_SOURCES) $(test_help_exit_SOURCES) \
 	$(test_huffman_tables_SOURCES) $(test_id3tag_SOURCES) \
@@ -644,8 +680,10 @@ DIST_SOURCES = $(am__test_bitstream_headers_SOURCES_DIST) \
 	$(am__test_encode_error_text_SOURCES_DIST) \
 	$(am__test_encode_mono_interleaved_SOURCES_DIST) \
 	$(am__test_encode_nonfinite_SOURCES_DIST) \
+	$(am__test_fft_SOURCES_DIST) \
 	$(am__test_file_times_SOURCES_DIST) \
 	$(am__test_free_format_SOURCES_DIST) \
+	$(am__test_frontend_resample_SOURCES_DIST) \
 	$(am__test_gain_analysis_SOURCES_DIST) \
 	$(am__test_get_audio_aiff_SOURCES_DIST) \
 	$(am__test_get_audio_float_SOURCES_DIST) \
@@ -1068,6 +1106,8 @@ psdir = @psdir@
 runstatedir = @runstatedir@
 sbindir = @sbindir@
 sharedstatedir = @sharedstatedir@
+soxr_CFLAGS = @soxr_CFLAGS@
+soxr_LIBS = @soxr_LIBS@
 srcdir = @srcdir@
 sysconfdir = @sysconfdir@
 target_alias = @target_alias@
@@ -1114,7 +1154,14 @@ SH_LOG_COMPILER = $(SHELL)
 @ENABLE_UNIT_TESTS_TRUE@	abs_top_srcdir='$(abs_top_srcdir)'; \
 @ENABLE_UNIT_TESTS_TRUE@	export abs_top_srcdir; \
 @ENABLE_UNIT_TESTS_TRUE@	PKG_CONFIG='$(PKG_CONFIG)'; export \
-@ENABLE_UNIT_TESTS_TRUE@	PKG_CONFIG;
+@ENABLE_UNIT_TESTS_TRUE@	PKG_CONFIG; $(am__append_6) \
+@ENABLE_UNIT_TESTS_TRUE@	$(am__append_7)
+@ENABLE_UNIT_TESTS_TRUE@@WITH_SOXR_FALSE@FRONTEND_SOXR_LIBS = 
+
+# The frontend resamples with libsoxr where configure found it. The tests that
+# compile the frontend's reader in link it then, and the shell tests learn
+# from with_soxr which behaviour to expect.
+@ENABLE_UNIT_TESTS_TRUE@@WITH_SOXR_TRUE@FRONTEND_SOXR_LIBS = $(soxr_LIBS)
 @ENABLE_UNIT_TESTS_TRUE@test_sanity_SOURCES = test_sanity.c
 @ENABLE_UNIT_TESTS_TRUE@test_sanity_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS)
 @ENABLE_UNIT_TESTS_TRUE@test_sanity_LDADD = $(CMOCKA_LIBS)
@@ -1135,9 +1182,12 @@ SH_LOG_COMPILER = $(SHELL)
 # --with-fileio=sndfile the file calls libsndfile directly. SNDFILE_LIBS is
 # empty for the default backend, so this costs nothing there. The compile side
 # already works, because SNDFILE_CFLAGS reaches every target through INCLUDES.
+# The same holds for libsoxr, which the frontend calls to resample; its
+# libraries are named below, empty in a build without it. The reader also
+# calls floor(), so the maths library is named as well.
 @ENABLE_UNIT_TESTS_TRUE@test_get_audio_aiff_LDADD = $(CMOCKA_LIBS) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
-@ENABLE_UNIT_TESTS_TRUE@	$(SNDFILE_LIBS)
+@ENABLE_UNIT_TESTS_TRUE@	$(SNDFILE_LIBS) $(FRONTEND_SOXR_LIBS) -lm
 
 
 # The WAVE header parser is static in the same file, so the same arrangement
@@ -1152,7 +1202,7 @@ SH_LOG_COMPILER = $(SHELL)
 
 @ENABLE_UNIT_TESTS_TRUE@test_get_audio_wav_LDADD = $(CMOCKA_LIBS) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
-@ENABLE_UNIT_TESTS_TRUE@	$(SNDFILE_LIBS)
+@ENABLE_UNIT_TESTS_TRUE@	$(SNDFILE_LIBS) $(FRONTEND_SOXR_LIBS) -lm
 
 
 # The floating point reader's helpers are static in the same file, so the same
@@ -1167,7 +1217,7 @@ SH_LOG_COMPILER = $(SHELL)
 
 @ENABLE_UNIT_TESTS_TRUE@test_get_audio_float_LDADD = $(CMOCKA_LIBS) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
-@ENABLE_UNIT_TESTS_TRUE@	$(SNDFILE_LIBS)
+@ENABLE_UNIT_TESTS_TRUE@	$(SNDFILE_LIBS) $(FRONTEND_SOXR_LIBS) -lm
 
 
 # An input that ends inside a sample frame, through both readers: the same
@@ -1181,7 +1231,21 @@ SH_LOG_COMPILER = $(SHELL)
 
 @ENABLE_UNIT_TESTS_TRUE@test_get_audio_truncated_LDADD = $(CMOCKA_LIBS) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
-@ENABLE_UNIT_TESTS_TRUE@	$(SNDFILE_LIBS)
+@ENABLE_UNIT_TESTS_TRUE@	$(SNDFILE_LIBS) $(FRONTEND_SOXR_LIBS) -lm
+
+
+# The frontend's own resampling, through the reader as lame uses it: the same
+# arrangement again.
+@ENABLE_UNIT_TESTS_TRUE@test_frontend_resample_SOURCES = test_frontend_resample.c test_stubs.c
+@ENABLE_UNIT_TESTS_TRUE@test_frontend_resample_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_srcdir)/frontend \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_srcdir)/libmp3lame \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_srcdir)/include \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_builddir)
+
+@ENABLE_UNIT_TESTS_TRUE@test_frontend_resample_LDADD = $(CMOCKA_LIBS) \
+@ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
+@ENABLE_UNIT_TESTS_TRUE@	$(SNDFILE_LIBS) $(FRONTEND_SOXR_LIBS) -lm
 
 
 # The positional-filename length guard set_path_arg() lives in
@@ -1508,6 +1572,20 @@ SH_LOG_COMPILER = $(SHELL)
 @ENABLE_UNIT_TESTS_TRUE@	-lm
 
 
+# The FFTs of the psychoacoustic model are internal, so this links the static
+# archive the way test_vector_ladder does.
+@ENABLE_UNIT_TESTS_TRUE@test_fft_SOURCES = test_fft.c
+@ENABLE_UNIT_TESTS_TRUE@test_fft_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_srcdir)/include \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_srcdir)/libmp3lame \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_builddir)
+
+@ENABLE_UNIT_TESTS_TRUE@test_fft_LDFLAGS = -static
+@ENABLE_UNIT_TESTS_TRUE@test_fft_LDADD = $(CMOCKA_LIBS) \
+@ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
+@ENABLE_UNIT_TESTS_TRUE@	-lm
+
+
 # The bit allocation from perceptual entropy (on_pe(), bits_in_range()) is
 # internal, so this links the static archive the way test_vector_ladder does.
 @ENABLE_UNIT_TESTS_TRUE@test_quantize_pe_SOURCES = test_quantize_pe.c
@@ -1565,7 +1643,7 @@ SH_LOG_COMPILER = $(SHELL)
 @ENABLE_UNIT_TESTS_TRUE@	$(CMOCKA_CFLAGS) \
 @ENABLE_UNIT_TESTS_TRUE@	-I$(top_srcdir)/include \
 @ENABLE_UNIT_TESTS_TRUE@	-I$(top_srcdir)/libmp3lame \
-@ENABLE_UNIT_TESTS_TRUE@	-I$(top_builddir) $(am__append_6)
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_builddir) $(am__append_8)
 @ENABLE_UNIT_TESTS_TRUE@@INTERNAL_OPTS_TRUE@test_set_get_LDFLAGS = -static
 @ENABLE_UNIT_TESTS_TRUE@test_set_get_LDADD = $(CMOCKA_LIBS) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
@@ -1585,7 +1663,7 @@ SH_LOG_COMPILER = $(SHELL)
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@test_choose_table_vector_LDADD =  \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(CMOCKA_LIBS) \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(top_builddir)/libmp3lame/vector/liblamevectorroutines.la \
-@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_7)
+@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_9)
 
 # Same arrangement for the quantization loop, and for the same reason.
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@test_quantize_lines_vector_SOURCES = test_quantize_lines_vector.c
@@ -1597,8 +1675,8 @@ SH_LOG_COMPILER = $(SHELL)
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@test_quantize_lines_vector_LDADD =  \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(CMOCKA_LIBS) \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(top_builddir)/libmp3lame/vector/liblamevectorroutines.la \
-@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	-lm $(am__append_8) \
-@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_9)
+@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	-lm $(am__append_10) \
+@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_11)
 
 # The VBR scalefactor-band noise gets the same arrangement, minus the AVX-512
 # library: that routine was measured on hardware that has AVX-512, found to cost
@@ -1612,8 +1690,8 @@ SH_LOG_COMPILER = $(SHELL)
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@test_calc_sfb_noise_vector_LDADD =  \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(CMOCKA_LIBS) \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(top_builddir)/libmp3lame/vector/liblamevectorroutines.la \
-@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	-lm $(am__append_10) \
-@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_11)
+@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	-lm $(am__append_12) \
+@ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_13)
 
 # The ARM tier carries one routine, so it gets one test program rather than an
 # arm of the x86 file, which tests four. The escape cases that both programs run
@@ -1701,7 +1779,8 @@ EXTRA_DIST = test_choose_table_vector.c test_quantize_lines_vector.c \
 	test_brhist_cbr.sh test_nogap_failures.sh test_decode_swap.sh \
 	test_preserve_modtime.sh test_output_complete.sh \
 	test_replaygain_pad_max.sh test_short_mp3.sh \
-	test_albumart_pipe.sh
+	test_albumart_pipe.sh test_resample_rates.sh \
+	test_preset_alias.sh
 all: all-am
 
 .SUFFIXES:
@@ -1796,6 +1875,10 @@ test_encode_mono_interleaved$(EXEEXT): $(test_encode_mono_interleaved_OBJECTS) $
 test_encode_nonfinite$(EXEEXT): $(test_encode_nonfinite_OBJECTS) $(test_encode_nonfinite_DEPENDENCIES) $(EXTRA_test_encode_nonfinite_DEPENDENCIES) 
 	$(AM_JOBSERVER)@rm -f test_encode_nonfinite$(EXEEXT)
 	$(AM_JOBSERVER)$(AM_V_CCLD)$(LINK) $(test_encode_nonfinite_OBJECTS) $(test_encode_nonfinite_LDADD) $(LIBS)
+
+test_fft$(EXEEXT): $(test_fft_OBJECTS) $(test_fft_DEPENDENCIES) $(EXTRA_test_fft_DEPENDENCIES) 
+	$(AM_JOBSERVER)@rm -f test_fft$(EXEEXT)
+	$(AM_JOBSERVER)$(AM_V_CCLD)$(test_fft_LINK) $(test_fft_OBJECTS) $(test_fft_LDADD) $(LIBS)
 $(top_builddir)/frontend/$(am__dirstamp):
 	@$(MKDIR_P) $(top_builddir)/frontend
 	@: >>$(top_builddir)/frontend/$(am__dirstamp)
@@ -1813,6 +1896,10 @@ test_file_times$(EXEEXT): $(test_file_times_OBJECTS) $(test_file_times_DEPENDENC
 test_free_format$(EXEEXT): $(test_free_format_OBJECTS) $(test_free_format_DEPENDENCIES) $(EXTRA_test_free_format_DEPENDENCIES) 
 	$(AM_JOBSERVER)@rm -f test_free_format$(EXEEXT)
 	$(AM_JOBSERVER)$(AM_V_CCLD)$(LINK) $(test_free_format_OBJECTS) $(test_free_format_LDADD) $(LIBS)
+
+test_frontend_resample$(EXEEXT): $(test_frontend_resample_OBJECTS) $(test_frontend_resample_DEPENDENCIES) $(EXTRA_test_frontend_resample_DEPENDENCIES) 
+	$(AM_JOBSERVER)@rm -f test_frontend_resample$(EXEEXT)
+	$(AM_JOBSERVER)$(AM_V_CCLD)$(LINK) $(test_frontend_resample_OBJECTS) $(test_frontend_resample_LDADD) $(LIBS)
 
 test_gain_analysis$(EXEEXT): $(test_gain_analysis_OBJECTS) $(test_gain_analysis_DEPENDENCIES) $(EXTRA_test_gain_analysis_DEPENDENCIES) 
 	$(AM_JOBSERVER)@rm -f test_gain_analysis$(EXEEXT)
@@ -1934,8 +2021,11 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_encode_error_text-test_encode_error_text.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_encode_mono_interleaved-test_encode_mono_interleaved.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_encode_nonfinite-test_encode_nonfinite.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_fft-test_fft.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_file_times-test_file_times.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_free_format-test_free_format.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_frontend_resample-test_frontend_resample.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_frontend_resample-test_stubs.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_gain_analysis-test_gain_analysis.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_get_audio_aiff-test_get_audio_aiff.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_get_audio_aiff-test_stubs.Po@am__quote@ # am--include-marker
@@ -2222,6 +2312,20 @@ test_encode_nonfinite-test_encode_nonfinite.obj: test_encode_nonfinite.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_encode_nonfinite_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_encode_nonfinite-test_encode_nonfinite.obj `if test -f 'test_encode_nonfinite.c'; then $(CYGPATH_W) 'test_encode_nonfinite.c'; else $(CYGPATH_W) '$(srcdir)/test_encode_nonfinite.c'; fi`
 
+test_fft-test_fft.o: test_fft.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_fft_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_fft-test_fft.o -MD -MP -MF $(DEPDIR)/test_fft-test_fft.Tpo -c -o test_fft-test_fft.o `test -f 'test_fft.c' || echo '$(srcdir)/'`test_fft.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/test_fft-test_fft.Tpo $(DEPDIR)/test_fft-test_fft.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='test_fft.c' object='test_fft-test_fft.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_fft_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_fft-test_fft.o `test -f 'test_fft.c' || echo '$(srcdir)/'`test_fft.c
+
+test_fft-test_fft.obj: test_fft.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_fft_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_fft-test_fft.obj -MD -MP -MF $(DEPDIR)/test_fft-test_fft.Tpo -c -o test_fft-test_fft.obj `if test -f 'test_fft.c'; then $(CYGPATH_W) 'test_fft.c'; else $(CYGPATH_W) '$(srcdir)/test_fft.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/test_fft-test_fft.Tpo $(DEPDIR)/test_fft-test_fft.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='test_fft.c' object='test_fft-test_fft.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_fft_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_fft-test_fft.obj `if test -f 'test_fft.c'; then $(CYGPATH_W) 'test_fft.c'; else $(CYGPATH_W) '$(srcdir)/test_fft.c'; fi`
+
 test_file_times-test_file_times.o: test_file_times.c
 @am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_file_times_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_file_times-test_file_times.o -MD -MP -MF $(DEPDIR)/test_file_times-test_file_times.Tpo -c -o test_file_times-test_file_times.o `test -f 'test_file_times.c' || echo '$(srcdir)/'`test_file_times.c
 @am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/test_file_times-test_file_times.Tpo $(DEPDIR)/test_file_times-test_file_times.Po
@@ -2263,6 +2367,34 @@ test_free_format-test_free_format.obj: test_free_format.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='test_free_format.c' object='test_free_format-test_free_format.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_free_format_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_free_format-test_free_format.obj `if test -f 'test_free_format.c'; then $(CYGPATH_W) 'test_free_format.c'; else $(CYGPATH_W) '$(srcdir)/test_free_format.c'; fi`
+
+test_frontend_resample-test_frontend_resample.o: test_frontend_resample.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_frontend_resample_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_frontend_resample-test_frontend_resample.o -MD -MP -MF $(DEPDIR)/test_frontend_resample-test_frontend_resample.Tpo -c -o test_frontend_resample-test_frontend_resample.o `test -f 'test_frontend_resample.c' || echo '$(srcdir)/'`test_frontend_resample.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/test_frontend_resample-test_frontend_resample.Tpo $(DEPDIR)/test_frontend_resample-test_frontend_resample.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='test_frontend_resample.c' object='test_frontend_resample-test_frontend_resample.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_frontend_resample_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_frontend_resample-test_frontend_resample.o `test -f 'test_frontend_resample.c' || echo '$(srcdir)/'`test_frontend_resample.c
+
+test_frontend_resample-test_frontend_resample.obj: test_frontend_resample.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_frontend_resample_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_frontend_resample-test_frontend_resample.obj -MD -MP -MF $(DEPDIR)/test_frontend_resample-test_frontend_resample.Tpo -c -o test_frontend_resample-test_frontend_resample.obj `if test -f 'test_frontend_resample.c'; then $(CYGPATH_W) 'test_frontend_resample.c'; else $(CYGPATH_W) '$(srcdir)/test_frontend_resample.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/test_frontend_resample-test_frontend_resample.Tpo $(DEPDIR)/test_frontend_resample-test_frontend_resample.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='test_frontend_resample.c' object='test_frontend_resample-test_frontend_resample.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_frontend_resample_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_frontend_resample-test_frontend_resample.obj `if test -f 'test_frontend_resample.c'; then $(CYGPATH_W) 'test_frontend_resample.c'; else $(CYGPATH_W) '$(srcdir)/test_frontend_resample.c'; fi`
+
+test_frontend_resample-test_stubs.o: test_stubs.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_frontend_resample_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_frontend_resample-test_stubs.o -MD -MP -MF $(DEPDIR)/test_frontend_resample-test_stubs.Tpo -c -o test_frontend_resample-test_stubs.o `test -f 'test_stubs.c' || echo '$(srcdir)/'`test_stubs.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/test_frontend_resample-test_stubs.Tpo $(DEPDIR)/test_frontend_resample-test_stubs.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='test_stubs.c' object='test_frontend_resample-test_stubs.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_frontend_resample_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_frontend_resample-test_stubs.o `test -f 'test_stubs.c' || echo '$(srcdir)/'`test_stubs.c
+
+test_frontend_resample-test_stubs.obj: test_stubs.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_frontend_resample_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_frontend_resample-test_stubs.obj -MD -MP -MF $(DEPDIR)/test_frontend_resample-test_stubs.Tpo -c -o test_frontend_resample-test_stubs.obj `if test -f 'test_stubs.c'; then $(CYGPATH_W) 'test_stubs.c'; else $(CYGPATH_W) '$(srcdir)/test_stubs.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/test_frontend_resample-test_stubs.Tpo $(DEPDIR)/test_frontend_resample-test_stubs.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='test_stubs.c' object='test_frontend_resample-test_stubs.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_frontend_resample_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_frontend_resample-test_stubs.obj `if test -f 'test_stubs.c'; then $(CYGPATH_W) 'test_stubs.c'; else $(CYGPATH_W) '$(srcdir)/test_stubs.c'; fi`
 
 test_gain_analysis-test_gain_analysis.o: test_gain_analysis.c
 @am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_gain_analysis_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_gain_analysis-test_gain_analysis.o -MD -MP -MF $(DEPDIR)/test_gain_analysis-test_gain_analysis.Tpo -c -o test_gain_analysis-test_gain_analysis.o `test -f 'test_gain_analysis.c' || echo '$(srcdir)/'`test_gain_analysis.c
@@ -2971,6 +3103,13 @@ test_get_audio_truncated.log: test_get_audio_truncated$(EXEEXT)
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
 	"$$tst" $(AM_TESTS_FD_REDIRECT)
+test_frontend_resample.log: test_frontend_resample$(EXEEXT)
+	@p='test_frontend_resample$(EXEEXT)'; \
+	b='test_frontend_resample'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
 test_parse_pathlen.log: test_parse_pathlen$(EXEEXT)
 	@p='test_parse_pathlen$(EXEEXT)'; \
 	b='test_parse_pathlen'; \
@@ -3174,6 +3313,13 @@ test_lametag_room.log: test_lametag_room$(EXEEXT)
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
 	"$$tst" $(AM_TESTS_FD_REDIRECT)
+test_fft.log: test_fft$(EXEEXT)
+	@p='test_fft$(EXEEXT)'; \
+	b='test_fft'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
 test_choose_table_vector.log: test_choose_table_vector$(EXEEXT)
 	@p='test_choose_table_vector$(EXEEXT)'; \
 	b='test_choose_table_vector'; \
@@ -3361,8 +3507,11 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/test_encode_error_text-test_encode_error_text.Po
 	-rm -f ./$(DEPDIR)/test_encode_mono_interleaved-test_encode_mono_interleaved.Po
 	-rm -f ./$(DEPDIR)/test_encode_nonfinite-test_encode_nonfinite.Po
+	-rm -f ./$(DEPDIR)/test_fft-test_fft.Po
 	-rm -f ./$(DEPDIR)/test_file_times-test_file_times.Po
 	-rm -f ./$(DEPDIR)/test_free_format-test_free_format.Po
+	-rm -f ./$(DEPDIR)/test_frontend_resample-test_frontend_resample.Po
+	-rm -f ./$(DEPDIR)/test_frontend_resample-test_stubs.Po
 	-rm -f ./$(DEPDIR)/test_gain_analysis-test_gain_analysis.Po
 	-rm -f ./$(DEPDIR)/test_get_audio_aiff-test_get_audio_aiff.Po
 	-rm -f ./$(DEPDIR)/test_get_audio_aiff-test_stubs.Po
@@ -3457,8 +3606,11 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/test_encode_error_text-test_encode_error_text.Po
 	-rm -f ./$(DEPDIR)/test_encode_mono_interleaved-test_encode_mono_interleaved.Po
 	-rm -f ./$(DEPDIR)/test_encode_nonfinite-test_encode_nonfinite.Po
+	-rm -f ./$(DEPDIR)/test_fft-test_fft.Po
 	-rm -f ./$(DEPDIR)/test_file_times-test_file_times.Po
 	-rm -f ./$(DEPDIR)/test_free_format-test_free_format.Po
+	-rm -f ./$(DEPDIR)/test_frontend_resample-test_frontend_resample.Po
+	-rm -f ./$(DEPDIR)/test_frontend_resample-test_stubs.Po
 	-rm -f ./$(DEPDIR)/test_gain_analysis-test_gain_analysis.Po
 	-rm -f ./$(DEPDIR)/test_get_audio_aiff-test_get_audio_aiff.Po
 	-rm -f ./$(DEPDIR)/test_get_audio_aiff-test_stubs.Po
