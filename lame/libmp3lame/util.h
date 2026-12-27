@@ -215,11 +215,41 @@ extern  "C" {
 
     /**
      *  \internal
+     *  \brief Constant tables of the FFTs, for the long and the short block.
+     *
+     *  The roots of a pass that joins four transforms of h points are six runs
+     *  of h values: the real and the imaginary parts of w^i, of w^(2 i) and of
+     *  w^(3 i), for i from 0 to h - 1, with w = exp(-2 pi j / (4 h)).
+     *
+     *  There are two windows, because the psychoacoustic model analyzes at two
+     *  time resolutions.
+     *
+     *  \todo Measure whether the long-block window matters. No measurement is
+     *        known. The windows differ a lot in how much a strong component
+     *        leaks into neighboring bins. The model estimates tonality from the
+     *        ratio of the peak of a band to its mean. So the window affects the
+     *        tonality estimate and every threshold computed from it.
+     */
+    typedef struct {
+        FLOAT   window[BLKSIZE];                /**< Blackman window of the long block */
+        FLOAT   window_s[BLKSIZE_s];            /**< Hann window of each short block */
+        FLOAT   pass8[6 * 8];                   /**< roots of the pass with h = 8 */
+        FLOAT   pass32[6 * 32];                 /**< the same for h = 32 */
+        FLOAT   pass128[6 * 128];               /**< the same for h = 128 */
+        FLOAT   split[2][BLKSIZE / 4 + 1];      /**< roots of the last step: cos, -sin */
+        FLOAT   split_s[2][BLKSIZE_s / 4 + 1];
+        unsigned char rev[BLKSIZE / 16];        /**< bit-reversed group numbers of the
+                                                     first pass */
+        unsigned char rev_s[BLKSIZE_s / 16];
+    } FftConst_t;
+
+
+    /**
+     *  \internal
      *  \brief Constant tables of the psychoacoustic model, for long and short
      *         blocks.
      */
     typedef struct {
-        FLOAT window[BLKSIZE], window_s[BLKSIZE_s / 2];
         PsyConst_CB2SB_t l;
         PsyConst_CB2SB_t s;
         PsyConst_CB2SB_t l_to_s;
@@ -655,7 +685,7 @@ extern  "C" {
 
         /* functions to replace with CPU feature optimized versions in takehiro.c */
         int     (*choose_table) (const int *ix, const int *const end, int *const s);
-        void    (*fft_fht) (FLOAT *, int);
+        void    (*fft_real) (FftConst_t const *cst, sample_t const *s, FLOAT *x, int n);
         void    (*init_xrpow_core) (gr_info * const cod_info, FLOAT xrpow[SAMPLES_PER_GRANULE], int upper,
                                     FLOAT * sum);
 

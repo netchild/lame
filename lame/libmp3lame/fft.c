@@ -1,38 +1,44 @@
 /*
-** FFT and FHT routines
-**  Copyright 1988, 1993; Ron Mayer
-**      Copyright (c) 1999-2000 Takehiro Tominaga
-**
-**  fht(fz,n);
-**      Does a hartley transform of "n" points in the array "fz".
-**
-** NOTE: This routine uses at least 2 patented algorithms, and may be
-**       under the restrictions of a bunch of different organizations.
-**       Although I wrote it completely myself; it is kind of a derivative
-**       of a routine I once authored and released under the GPL, so it
-**       may fall under the free software foundation's restrictions;
-**       it was worked on as a Stanford Univ project, so they claim
-**       some rights to it; it was further optimized at work here, so
-**       I think this company claims parts of it.  The patents are
-**       held by R. Bracewell (the FHT algorithm) and O. Buneman (the
-**       trig generator), both at Stanford Univ.
-**       If it were up to me, I'd say go do whatever you want with it;
-**       but it would be polite to give credit to the following people
-**       if you use this anywhere:
-**           Euler     - probable inventor of the fourier transform.
-**           Gauss     - probable inventor of the FFT.
-**           Hartley   - probable inventor of the hartley transform.
-**           Buneman   - for a really cool trig generator
-**           Mayer(me) - for authoring this particular version and
-**                       including all the optimizations in one package.
-**       Thanks,
-**       Ron Mayer; mayer@acuson.com
-** and added some optimization by
-**           Mather    - idea of using lookup table
-**           Takehiro  - some dirty hack for speed up
-*/
+ *  The FFT of the psychoacoustic model
+ *
+ *  Copyright (c) 2026 SANS Incorporated
+ *  Copyright (c) 2026 The LAME project
+ *
+ *  Based on the transform contributed by SANS Incorporated.
+ *
+ *  This library is free software; you can redistribute it and/or
+ *  modify it under the terms of the GNU Lesser General Public
+ *  License as published by the Free Software Foundation; either
+ *  version 2.1 of the License, or (at your option) any later version.
+ *
+ *  This library is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ *  Lesser General Public License for more details.
+ *
+ *  You should have received a copy of the GNU Lesser General Public
+ *  License along with this library; if not, write to the Free Software
+ *  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+ */
 
 /* $Id$ */
+
+/**
+ * \file
+ * \internal
+ * \brief The windowed FFTs of the psychoacoustic model.
+ *
+ * The n real samples are transformed as n / 2 complex values: the even samples
+ * are the real parts, the odd ones the imaginary parts. The transform
+ * decimates in time. Its first pass loads the samples in bit-reversed order
+ * and does 8 points at once. Each later pass does the work of two radix-2
+ * passes. The last step separates the spectra of the even and the odd samples
+ * and joins them to the spectrum of the input.
+ *
+ * With X[k] the DFT of the windowed samples, output line k is
+ * Re(X[k]) - Im(X[k]), for k from 0 to n - 1. For k from 1 to n / 2 - 1, the
+ * squares of lines k and n - k add up to 2 |X[k]|^2.
+ */
 
 #ifdef HAVE_CONFIG_H
 # include <config.h>
@@ -43,204 +49,368 @@
 #include "encoder.h"
 #include "util.h"
 #include "fft.h"
-#include "fft_pvt.h"
 
-#include "vector/lame_intrin.h"
-
-
-
-static void
-fht(FLOAT * fz, int n)
-{
-    const FLOAT *tri = costab;
-    int     k4;
-    FLOAT  *fi, *gi;
-    FLOAT const *fn;
-
-    n <<= 1;            /* callers pass half the transform length */
-    fn = fz + n;
-    k4 = 4;
-    do {
-        FLOAT   s1, c1;
-        int     i, k1, k2, k3, kx;
-        kx = k4 >> 1;
-        k1 = k4;
-        k2 = k4 << 1;
-        k3 = k2 + k1;
-        k4 = k2 << 1;
-        fht_pass_head(fz, fn, k1, k2, k3, k4, kx);
-        c1 = tri[0];
-        s1 = tri[1];
-        for (i = 1; i < kx; i++) {
-            FLOAT   c2, s2;
-            c2 = 1 - (2 * s1) * s1;
-            s2 = (2 * s1) * c1;
-            fi = fz + i;
-            gi = fz + k1 - i;
-            do {
-                FLOAT   a, b, g0, f0, f1, g1, f2, g2, f3, g3;
-                b = s2 * fi[k1] - c2 * gi[k1];
-                a = c2 * fi[k1] + s2 * gi[k1];
-                f1 = fi[0] - a;
-                f0 = fi[0] + a;
-                g1 = gi[0] - b;
-                g0 = gi[0] + b;
-                b = s2 * fi[k3] - c2 * gi[k3];
-                a = c2 * fi[k3] + s2 * gi[k3];
-                f3 = fi[k2] - a;
-                f2 = fi[k2] + a;
-                g3 = gi[k2] - b;
-                g2 = gi[k2] + b;
-                b = s1 * f2 - c1 * g3;
-                a = c1 * f2 + s1 * g3;
-                fi[k2] = f0 - a;
-                fi[0] = f0 + a;
-                gi[k3] = g1 - b;
-                gi[k1] = g1 + b;
-                b = c1 * g2 - s1 * f3;
-                a = s1 * g2 + c1 * f3;
-                gi[k2] = g0 - a;
-                gi[0] = g0 + a;
-                fi[k3] = f1 - b;
-                fi[k1] = f1 + b;
-                gi += k4;
-                fi += k4;
-            } while (fi < fn);
-            c2 = c1;
-            c1 = c2 * tri[0] - s1 * tri[1];
-            s1 = c2 * tri[1] + s1 * tri[0];
-        }
-        tri += 2;
-    } while (k4 < n);
-}
-
-
-static const unsigned char rv_tbl[] = {
-    0x00, 0x80, 0x40, 0xc0, 0x20, 0xa0, 0x60, 0xe0,
-    0x10, 0x90, 0x50, 0xd0, 0x30, 0xb0, 0x70, 0xf0,
-    0x08, 0x88, 0x48, 0xc8, 0x28, 0xa8, 0x68, 0xe8,
-    0x18, 0x98, 0x58, 0xd8, 0x38, 0xb8, 0x78, 0xf8,
-    0x04, 0x84, 0x44, 0xc4, 0x24, 0xa4, 0x64, 0xe4,
-    0x14, 0x94, 0x54, 0xd4, 0x34, 0xb4, 0x74, 0xf4,
-    0x0c, 0x8c, 0x4c, 0xcc, 0x2c, 0xac, 0x6c, 0xec,
-    0x1c, 0x9c, 0x5c, 0xdc, 0x3c, 0xbc, 0x7c, 0xfc,
-    0x02, 0x82, 0x42, 0xc2, 0x22, 0xa2, 0x62, 0xe2,
-    0x12, 0x92, 0x52, 0xd2, 0x32, 0xb2, 0x72, 0xf2,
-    0x0a, 0x8a, 0x4a, 0xca, 0x2a, 0xaa, 0x6a, 0xea,
-    0x1a, 0x9a, 0x5a, 0xda, 0x3a, 0xba, 0x7a, 0xfa,
-    0x06, 0x86, 0x46, 0xc6, 0x26, 0xa6, 0x66, 0xe6,
-    0x16, 0x96, 0x56, 0xd6, 0x36, 0xb6, 0x76, 0xf6,
-    0x0e, 0x8e, 0x4e, 0xce, 0x2e, 0xae, 0x6e, 0xee,
-    0x1e, 0x9e, 0x5e, 0xde, 0x3e, 0xbe, 0x7e, 0xfe
-};
+#ifdef HAVE_C11_ATOMICS
+# include <stdatomic.h>
+#endif
 
 /**
  * \internal
- * \brief The first radix-4 butterfly of the transform, on four windowed input
- *        samples.
- * \param x   receives the four outputs.
- * \param a   the first windowed sample.
- * \param b   the sample paired with \a a.
- * \param c   the third windowed sample.
- * \param d   the sample paired with \a c.
+ * \brief The tables of the FFTs, shared by all encoders.
+ *
+ * init_fft() fills them without a lock, so two threads can fill them at the
+ * same time, also while an encoder uses them. This is a known and accepted
+ * race: the values are the same every time, and each element is written once,
+ * with its final value. A thread reads the same value before and after the
+ * write of another one.
+ */
+static FftConst_t fft_tables;
+
+#ifdef HAVE_C11_ATOMICS
+/**
+ * \internal
+ * \brief Not 0 when #fft_tables is complete.
+ *
+ * It is stored with release and loaded with acquire order, so a thread that
+ * reads it as set also sees the complete tables. A build without C11 atomics
+ * fills the tables for every encoder.
+ */
+static atomic_int fft_tables_ready;
+#endif
+
+
+/**
+ * \internal
+ * \brief The first pass: the 8 point transform of one group of samples.
+ * \param s     the first sample of the group.
+ * \param w     the window at that sample.
+ * \param step  the distance between two pairs of samples of the group.
+ * \param re    receives the real parts of 8 lines.
+ * \param im    receives the imaginary parts.
  */
 static inline void
-butterfly4(FLOAT * x, FLOAT a, FLOAT b, FLOAT c, FLOAT d)
+fft_load8(sample_t const *s, FLOAT const *w, int step, FLOAT *LAME_RESTRICT re,
+          FLOAT *LAME_RESTRICT im)
 {
-    FLOAT const f1 = a - b;
-    FLOAT const f0 = a + b;
-    FLOAT const f3 = c - d;
-    FLOAT const f2 = c + d;
+    FLOAT const c = (FLOAT) (SQRT2 * 0.5);
+    FLOAT sr[4], si[4], dr[4], di[4];
+    FLOAT pr, pi, qr, qi, tr, ti, ur, ui;
+    int i;
 
-    x[0] = f0 + f2;
-    x[2] = f0 - f2;
-    x[1] = f1 + f3;
-    x[3] = f1 - f3;
+    for (i = 0; i < 4; i++) {
+        int const a = i * step;
+        int const b = a + 4 * step;
+        FLOAT const ar = s[a] * w[a], ai = s[a + 1] * w[a + 1];
+        FLOAT const br = s[b] * w[b], bi = s[b + 1] * w[b + 1];
+
+        sr[i] = ar + br;
+        si[i] = ai + bi;
+        dr[i] = ar - br;
+        di[i] = ai - bi;
+    }
+
+    /* the even lines */
+    pr = sr[0] + sr[2];
+    pi = si[0] + si[2];
+    qr = sr[1] + sr[3];
+    qi = si[1] + si[3];
+    re[0] = pr + qr;
+    im[0] = pi + qi;
+    re[4] = pr - qr;
+    im[4] = pi - qi;
+    pr = sr[0] - sr[2];
+    pi = si[0] - si[2];
+    qr = sr[1] - sr[3];
+    qi = si[1] - si[3];
+    re[2] = pr + qi;
+    im[2] = pi - qr;
+    re[6] = pr - qi;
+    im[6] = pi + qr;
+
+    /* the odd lines */
+    qr = c * (dr[1] + di[1]);
+    qi = c * (di[1] - dr[1]);
+    tr = c * (di[3] - dr[3]);
+    ti = c * (dr[3] + di[3]);
+    ur = qr + tr;
+    ui = qi - ti;
+    qr -= tr;
+    qi += ti;
+    pr = dr[0] + di[2];
+    pi = di[0] - dr[2];
+    re[1] = pr + ur;
+    im[1] = pi + ui;
+    re[5] = pr - ur;
+    im[5] = pi - ui;
+    pr = dr[0] - di[2];
+    pi = di[0] + dr[2];
+    re[3] = pr + qi;
+    im[3] = pi - qr;
+    re[7] = pr - qi;
+    im[7] = pi + qr;
 }
 
+
+/**
+ * \internal
+ * \brief One pass that joins each four transforms of h points to one of 4 h.
+ * \param re  the real parts of all lines.
+ * \param im  the imaginary parts.
+ * \param m   the number of lines.
+ * \param h   the length of the transforms that the pass joins.
+ * \param tw  the roots of unity of the pass, see FftConst_t.
+ */
+static inline void
+fft_pass(FLOAT *re, FLOAT *im, int m, int h, FLOAT const *LAME_RESTRICT tw)
+{
+    FLOAT const *LAME_RESTRICT w1r = tw, *LAME_RESTRICT w1i = tw + h;
+    FLOAT const *LAME_RESTRICT w2r = tw + 2 * h, *LAME_RESTRICT w2i = tw + 3 * h;
+    FLOAT const *LAME_RESTRICT w3r = tw + 4 * h, *LAME_RESTRICT w3i = tw + 5 * h;
+    int i, j;
+
+    for (i = 0; i < m; i += 4 * h) {
+        /* in bit-reversed order, the transform at 2 h belongs to w^1 and the
+           one at h to w^2 */
+        FLOAT *LAME_RESTRICT ar = re + i, *LAME_RESTRICT ai = im + i;
+        FLOAT *LAME_RESTRICT br = ar + h, *LAME_RESTRICT bi = ai + h;
+        FLOAT *LAME_RESTRICT cr = br + h, *LAME_RESTRICT ci = bi + h;
+        FLOAT *LAME_RESTRICT dr = cr + h, *LAME_RESTRICT di = ci + h;
+
+        for (j = 0; j < h; j++) {
+            FLOAT const xr = br[j] * w2r[j] - bi[j] * w2i[j];
+            FLOAT const xi = br[j] * w2i[j] + bi[j] * w2r[j];
+            FLOAT const yr = cr[j] * w1r[j] - ci[j] * w1i[j];
+            FLOAT const yi = cr[j] * w1i[j] + ci[j] * w1r[j];
+            FLOAT const zr = dr[j] * w3r[j] - di[j] * w3i[j];
+            FLOAT const zi = dr[j] * w3i[j] + di[j] * w3r[j];
+            FLOAT const p0r = ar[j] + xr, p0i = ai[j] + xi;
+            FLOAT const p1r = ar[j] - xr, p1i = ai[j] - xi;
+            FLOAT const q0r = yr + zr, q0i = yi + zi;
+            FLOAT const q1r = yr - zr, q1i = yi - zi;
+
+            ar[j] = p0r + q0r;
+            ai[j] = p0i + q0i;
+            br[j] = p1r + q1i;
+            bi[j] = p1i - q1r;
+            cr[j] = p0r - q0r;
+            ci[j] = p0i - q0i;
+            dr[j] = p1r - q1i;
+            di[j] = p1i + q1r;
+        }
+    }
+}
+
+
+/**
+ * \internal
+ * \brief The windowed FFT of n real samples.
+ * \param cst  the tables, for the roots of the passes.
+ * \param s    the samples.
+ * \param x    receives the n output lines.
+ * \param n    the length.
+ * \param w    the window.
+ * \param rev  the bit-reversed group numbers.
+ * \param wr   the real parts of the roots of the last step.
+ * \param wi   the imaginary parts.
+ */
+static inline void
+fft_block(FftConst_t const *cst, sample_t const *s, FLOAT *x, int n, FLOAT const *w,
+          unsigned char const *rev, FLOAT const *wr, FLOAT const *wi)
+{
+    int const m = n / 2;
+    int const q = n / 4;
+    FLOAT re[BLKSIZE / 2], im[BLKSIZE / 2];
+    int k;
+
+    for (k = 0; k < m / 8; k++) {
+        fft_load8(s + 2 * rev[k], w + 2 * rev[k], q / 2, re + 8 * k, im + 8 * k);
+    }
+    fft_pass(re, im, m, 8, cst->pass8);
+    fft_pass(re, im, m, 32, cst->pass32);
+    if (n == BLKSIZE) {
+        fft_pass(re, im, m, 128, cst->pass128);
+    }
+
+    x[0] = re[0] + im[0];
+    x[m] = re[0] - im[0];
+    x[q] = re[q] + im[q];
+    x[m + q] = re[q] - im[q];
+    for (k = 1; k < q; k++) {
+        /* e: the even samples, o: the odd ones, v: o times the root */
+        FLOAT const er = 0.5f * (re[k] + re[m - k]), ei = 0.5f * (im[k] - im[m - k]);
+        FLOAT const or = 0.5f * (im[k] + im[m - k]), oi = 0.5f * (re[m - k] - re[k]);
+        FLOAT const vr = or * wr[k] - oi * wi[k], vi = or * wi[k] + oi * wr[k];
+        FLOAT const pr = er + vr, pi = ei + vi;
+        FLOAT const qr = er - vr, qi = vi - ei;
+
+        x[k] = pr - pi;
+        x[n - k] = pr + pi;
+        x[m - k] = qr - qi;
+        x[m + k] = qr + qi;
+    }
+}
+
+
+/**
+ * \internal
+ * \brief The windowed FFT of a long or a short block.
+ * \param cst  the tables.
+ * \param s    the samples.
+ * \param x    receives the n output lines.
+ * \param n    the length, #BLKSIZE or #BLKSIZE_s.
+ */
+static void
+fft_real_c(FftConst_t const *cst, sample_t const *s, FLOAT *x, int n)
+{
+    if (n == BLKSIZE) {
+        fft_block(cst, s, x, BLKSIZE, cst->window, cst->rev, cst->split[0], cst->split[1]);
+    } else {
+        fft_block(cst, s, x, BLKSIZE_s, cst->window_s, cst->rev_s, cst->split_s[0],
+                  cst->split_s[1]);
+    }
+}
+
+
+/**
+ * \internal
+ * \brief The FFTs of the three short blocks of a granule.
+ * \param gfc     the encoder.
+ * \param x_real  receives the output lines of each block.
+ * \param chn     the channel.
+ * \param buffer  the samples of both channels.
+ */
 void
 fft_short(lame_internal_flags const *const gfc,
           FLOAT x_real[3][BLKSIZE_s], int chn, const sample_t *const buffer[2])
 {
-    FLOAT const *const w = gfc->cd_psy->window_s;
-    int     i;
-    int     j;
-    int     b;
+    int b;
 
     for (b = 0; b < 3; b++) {
-        FLOAT  *x = &x_real[b][BLKSIZE_s / 2];
-        int const k = (SAMPLES_PER_GRANULE / 3) * (b + 1);
-        sample_t const *const s = buffer[chn] + k;
-        j = BLKSIZE_s / 8 - 1;
-        do {
-            i = rv_tbl[j << 2];
-            x -= 4;
-            butterfly4(x, w[i] * s[i], w[0x7f - i] * s[i + 0x80],
-                       w[i + 0x40] * s[i + 0x40], w[0x3f - i] * s[i + 0xc0]);
-            butterfly4(x + BLKSIZE_s / 2, w[i + 0x01] * s[i + 0x01], w[0x7e - i] * s[i + 0x81],
-                       w[i + 0x41] * s[i + 0x41], w[0x3e - i] * s[i + 0xc1]);
-        } while (--j >= 0);
-
-        gfc->fft_fht(x, BLKSIZE_s / 2); /* fht() takes half the length */
+        gfc->fft_real(&fft_tables, buffer[chn] + (SAMPLES_PER_GRANULE / 3) * (b + 1), x_real[b],
+                      BLKSIZE_s);
     }
 }
 
+
+/**
+ * \internal
+ * \brief The FFT of a long block.
+ * \param gfc     the encoder.
+ * \param x       receives the output lines.
+ * \param chn     the channel.
+ * \param buffer  the samples of both channels.
+ */
 void
 fft_long(lame_internal_flags const *const gfc,
          FLOAT x[BLKSIZE], int chn, const sample_t *const buffer[2])
 {
-    FLOAT const *const w = gfc->cd_psy->window;
-    sample_t const *const s = buffer[chn];
-    int     i;
-    int     jj = BLKSIZE / 8 - 1;
-    x += BLKSIZE / 2;
-
-    do {
-        i = rv_tbl[jj];
-        x -= 4;
-        butterfly4(x, w[i] * s[i], w[i + 0x200] * s[i + 0x200],
-                   w[i + 0x100] * s[i + 0x100], w[i + 0x300] * s[i + 0x300]);
-        butterfly4(x + BLKSIZE / 2, w[i + 0x001] * s[i + 0x001], w[i + 0x201] * s[i + 0x201],
-                   w[i + 0x101] * s[i + 0x101], w[i + 0x301] * s[i + 0x301]);
-    } while (--jj >= 0);
-
-    gfc->fft_fht(x, BLKSIZE / 2); /* fht() takes half the length */
+    gfc->fft_real(&fft_tables, buffer[chn], x, BLKSIZE);
 }
+
 
 /**
  * \internal
- * \brief Build the analysis windows and select the transform implementation.
- *
- * Two windows, because the psychoacoustic model analyzes at two time
- * resolutions: a Blackman window over the long block, and a Hann window over
- * each short sub-block.
- *
- * \todo Measure whether the long-block window matters. A comment in this file
- *       says the choice makes no real difference, but no measurement is
- *       known. The windows differ a lot in how much a strong component leaks
- *       into neighboring bins. The model estimates tonality from the ratio of
- *       the peak of a band to its mean. So the window affects the tonality
- *       estimate and every threshold computed from it.
+ * \brief Fill a table with powers of a root of unity.
+ * \param re    receives cos(2 pi step i / n) for i from 0 to len - 1.
+ * \param im    receives -sin(2 pi step i / n).
+ * \param len   the number of entries.
+ * \param step  the step from one entry to the next.
+ * \param n     the order of the root.
+ */
+static void
+fft_init_roots(FLOAT *re, FLOAT *im, int len, int step, int n)
+{
+    int i;
+
+    for (i = 0; i < len; i++) {
+        re[i] = (FLOAT) cos(2 * PI * step * i / n);
+        im[i] = (FLOAT) -sin(2 * PI * step * i / n);
+    }
+}
+
+
+/**
+ * \internal
+ * \brief Fill the roots of unity of one fft_pass().
+ * \param tw  receives them, 6 h values.
+ * \param h   the length of the transforms that the pass joins.
+ */
+static void
+fft_init_pass(FLOAT *tw, int h)
+{
+    int p;
+
+    for (p = 1; p < 4; p++, tw += 2 * h) {
+        fft_init_roots(tw, tw + h, h, p, 4 * h);
+    }
+}
+
+
+/**
+ * \internal
+ * \brief Fill a table with the numbers from 0 to len - 1, their bits reversed.
+ * \param rev  receives them.
+ * \param len  the number of entries, a power of two.
+ */
+static void
+fft_init_rev(unsigned char *rev, int len)
+{
+    int i, bit;
+
+    for (i = 0; i < len; i++) {
+        int r = 0;
+
+        for (bit = 1; bit < len; bit <<= 1) {
+            r = 2 * r + ((i & bit) != 0);
+        }
+        rev[i] = (unsigned char) r;
+    }
+}
+
+
+/**
+ * \internal
+ * \brief Fill #fft_tables.
+ */
+static void
+fft_init_tables(void)
+{
+    FftConst_t *const cst = &fft_tables;
+    int i;
+
+    for (i = 0; i < BLKSIZE; i++) {
+        cst->window[i] = (FLOAT) (0.42 - 0.5 * cos(2 * PI * (i + .5) / BLKSIZE)
+                                  + 0.08 * cos(4 * PI * (i + .5) / BLKSIZE));
+    }
+    for (i = 0; i < BLKSIZE_s; i++) {
+        cst->window_s[i] = (FLOAT) (0.5 * (1.0 - cos(2.0 * PI * (i + 0.5) / BLKSIZE_s)));
+    }
+    fft_init_pass(cst->pass8, 8);
+    fft_init_pass(cst->pass32, 32);
+    fft_init_pass(cst->pass128, 128);
+    fft_init_roots(cst->split[0], cst->split[1], BLKSIZE / 4 + 1, 1, BLKSIZE);
+    fft_init_roots(cst->split_s[0], cst->split_s[1], BLKSIZE_s / 4 + 1, 1, BLKSIZE_s);
+    fft_init_rev(cst->rev, BLKSIZE / 16);
+    fft_init_rev(cst->rev_s, BLKSIZE_s / 16);
+}
+
+
+/**
+ * \internal
+ * \brief Fill the tables if needed, and select the implementation.
+ * \param gfc  the encoder.
  */
 void
 init_fft(lame_internal_flags * const gfc)
 {
-    int     i;
-
-    /* The type of window used here will make no real difference, but */
-    /* in the interest of merging nspsytune stuff - switch to blackman window */
-    for (i = 0; i < BLKSIZE; i++)
-        /* blackman window */
-        gfc->cd_psy->window[i] = 0.42 - 0.5 * cos(2 * PI * (i + .5) / BLKSIZE) +
-            0.08 * cos(4 * PI * (i + .5) / BLKSIZE);
-
-    for (i = 0; i < BLKSIZE_s / 2; i++)
-        gfc->cd_psy->window_s[i] = 0.5 * (1.0 - cos(2.0 * PI * (i + 0.5) / BLKSIZE_s));
-
-    gfc->fft_fht = fht;
-#ifdef HAVE_SSE2_INTRINSICS
-    if (vector_implementation(gfc) >= VECTOR_IMPL_SSE2) {
-        gfc->fft_fht = fht_SSE2;
+#ifdef HAVE_C11_ATOMICS
+    if (!atomic_load_explicit(&fft_tables_ready, memory_order_acquire)) {
+        fft_init_tables();
+        atomic_store_explicit(&fft_tables_ready, 1, memory_order_release);
     }
+#else
+    fft_init_tables();
 #endif
+
+    gfc->fft_real = fft_real_c;
 }

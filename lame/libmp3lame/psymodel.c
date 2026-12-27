@@ -762,8 +762,7 @@ ms_from_lr(FLOAT * l, FLOAT * r, int n)
 /**
  * \internal
  * \brief The energy of each line of a real FFT.
- * \param w  the FFT in the layout of fht(): the real parts up to n / 2, the
- *           imaginary parts above.
+ * \param w  the output lines of fft_long() or fft_short().
  * \param e  receives n / 2 + 1 energies.
  * \param n  the FFT size.
  */

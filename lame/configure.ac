@@ -433,6 +433,20 @@ LIBS="${lame_save_LIBS}"
 
 AC_CHECK_FUNCS(elf_aux_info getauxval sysctlbyname)
 
+dnl AC_PROG_CC selects C11 or newer where the compiler has it. The atomic
+dnl operations are an optional part of C11, so they need a check of their own.
+AC_MSG_CHECKING([for C11 atomics])
+AC_LINK_IFELSE([AC_LANG_PROGRAM([[
+#include <stdatomic.h>
+static atomic_int ready;
+	]], [[
+	atomic_store_explicit(&ready, 1, memory_order_release);
+	return !atomic_load_explicit(&ready, memory_order_acquire);
+	]])],
+	[AC_DEFINE([HAVE_C11_ATOMICS], [1], [Define if the C11 atomic operations work.])
+	 AC_MSG_RESULT(yes)],
+	[AC_MSG_RESULT(no)])
+
 if test "X${ac_cv_func_strtol}" != "Xyes"; then
 	AC_MSG_ERROR([function strtol is mandatory])
 fi

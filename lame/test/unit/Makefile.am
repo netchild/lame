@@ -30,7 +30,8 @@ check_PROGRAMS = test_sanity test_get_audio_aiff test_get_audio_wav \
 	test_huffman_tables test_help_exit test_bitstream_headers \
 	test_free_format test_encode_api test_resample_decision \
 	test_file_times test_decode_scale test_quantize_pe test_gain_analysis \
-	test_decoder_init_fail test_bitstream_reservoir test_lametag_room
+	test_decoder_init_fail test_bitstream_reservoir test_lametag_room \
+	test_fft
 
 # The vectorised routines exist only where the vector code was built, so there
 # is nothing to test otherwise.
@@ -474,6 +475,18 @@ test_vector_ladder_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
 	-I$(top_builddir)
 test_vector_ladder_LDFLAGS = -static
 test_vector_ladder_LDADD = $(CMOCKA_LIBS) \
+	$(top_builddir)/libmp3lame/libmp3lame.la \
+	-lm
+
+# The FFTs of the psychoacoustic model are internal, so this links the static
+# archive the way test_vector_ladder does.
+test_fft_SOURCES = test_fft.c
+test_fft_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
+	-I$(top_srcdir)/include \
+	-I$(top_srcdir)/libmp3lame \
+	-I$(top_builddir)
+test_fft_LDFLAGS = -static
+test_fft_LDADD = $(CMOCKA_LIBS) \
 	$(top_builddir)/libmp3lame/libmp3lame.la \
 	-lm
 

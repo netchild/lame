@@ -169,8 +169,8 @@ Each of the seven x86 routines was checked for ARM:
 
 - For three of them, clang already produces equivalent vector code from the
   plain C on AArch64, so no NEON version was written.
-- For two of them (the FFT and the counting loop without escape), a NEON
-  version was written and measured. Both were slower than the code clang
+- For two of them (the FFT of LAME 4.1 and the counting loop without escape), a
+  NEON version was written and measured. Both were slower than the code clang
   produces from the plain C, so both were removed.
 
 The details are in @ref vector_dispatch_record_arm.
@@ -458,9 +458,9 @@ beat the code that the compiler already produces on AArch64?
   from the plain C. This includes a 32-bit signed maximum. AArch64 has this
   instruction. SSE2 does not, and that is the only reason the SSE2 region
   maximum narrows to 16 bits.
-- Two routines were written, measured and removed: the FFT and the counting loop
-  without escape. Both were slower than the code clang produces from the plain
-  C.
+- Two routines were written, measured and removed: the FFT of LAME 4.1 and the
+  counting loop without escape. Both were slower than the code clang produces
+  from the plain C.
 - @c count_bit_esc_neon(), the counting loop for the escape tables, is in the
   tree. It gives about 3.5% on a 320&nbsp;kbit/s encode and about 1% on VBR.
 

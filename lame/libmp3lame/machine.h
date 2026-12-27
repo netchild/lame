@@ -58,6 +58,15 @@ char   *strchr(), *strrchr();
 # define LAME_UNUSED
 #endif
 
+/* The C99 restrict qualifier, where the compiler has it. */
+#if defined(__GNUC__) || defined(_MSC_VER)
+# define LAME_RESTRICT __restrict
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
+# define LAME_RESTRICT restrict
+#else
+# define LAME_RESTRICT
+#endif
+
 #include <ctype.h>
 
 #ifdef HAVE_ERRNO_H
