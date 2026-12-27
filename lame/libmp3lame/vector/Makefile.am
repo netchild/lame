@@ -31,7 +31,7 @@ DEFS = @DEFS@ @CONFIG_DEFS@
 # Hence one library per instruction set: a baseline applies to a whole file,
 # so files that need different ones cannot share it.
 xmm_sources = xmm_quantize_sub.c xmm_choose_table.c xmm_quantize_lines.c \
-	xmm_calc_sfb_noise.c
+	xmm_calc_sfb_noise.c xmm_fft.c
 avx2_sources = avx2_choose_table.c avx2_quantize_lines.c
 avx512_sources = avx512_quantize_lines.c
 neon_sources = neon_choose_table.c
@@ -56,7 +56,7 @@ liblamevectorneon_la_SOURCES = $(neon_sources)
 liblamevectorneon_la_CFLAGS = $(AM_CFLAGS) @VECTOR_NEON_FLAGS@
 endif
 
-noinst_HEADERS = lame_intrin.h xmm_quant_kernel.h
+noinst_HEADERS = fft_kernel.h lame_intrin.h xmm_quant_kernel.h
 
 EXTRA_liblamevectorroutines_la_SOURCES = $(xmm_sources)
 EXTRA_liblamevectoravx2_la_SOURCES = $(avx2_sources)

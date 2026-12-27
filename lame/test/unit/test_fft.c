@@ -55,6 +55,9 @@ static const struct {
     vector_impl_t impl;
 } forms[] = {
     { "C", VECTOR_IMPL_NONE },
+#if defined( HAVE_SSE2_INTRINSICS )
+    { "SSE2", VECTOR_IMPL_SSE2 },
+#endif
 };
 
 /** The number of forms. */
@@ -230,6 +233,26 @@ test_lines(LAME_UNUSED void **state)
     }
 }
 
+/** @brief Each set of vector routines selects its own form. */
+static void
+test_forms_differ(LAME_UNUSED void **state)
+{
+    int i, j;
+
+    for (i = 0; i < FORM_COUNT; i++) {
+        for (j = 0; j < i; j++) {
+            lame_internal_flags *a = make_encoder(forms[i].impl);
+            lame_internal_flags *b = make_encoder(forms[j].impl);
+
+            if (a->fft_real == b->fft_real) {
+                fail_msg("%s and %s use the same routine", forms[i].name, forms[j].name);
+            }
+            free(a);
+            free(b);
+        }
+    }
+}
+
 /** @brief The comparison reports one line that is off by 1/100000 of the total. */
 static void
 test_error_is_found(LAME_UNUSED void **state)
@@ -256,6 +279,7 @@ main(void)
 {
     const struct CMUnitTest tests[] = {
         cmocka_unit_test(test_lines),
+        cmocka_unit_test(test_forms_differ),
         cmocka_unit_test(test_error_is_found),
     };
     return cmocka_run_group_tests(tests, NULL, NULL);

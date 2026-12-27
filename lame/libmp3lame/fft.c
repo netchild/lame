@@ -50,6 +50,8 @@
 #include "util.h"
 #include "fft.h"
 
+#include "vector/lame_intrin.h"
+
 #ifdef HAVE_C11_ATOMICS
 # include <stdatomic.h>
 #endif
@@ -413,4 +415,9 @@ init_fft(lame_internal_flags * const gfc)
 #endif
 
     gfc->fft_real = fft_real_c;
+#if defined( HAVE_SSE2_INTRINSICS )
+    if (vector_implementation(gfc) >= VECTOR_IMPL_SSE2) {
+        gfc->fft_real = fft_real_sse2;
+    }
+#endif
 }

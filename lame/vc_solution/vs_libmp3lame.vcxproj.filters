@@ -89,6 +89,9 @@
     <ClCompile Include="..\libmp3lame\vector\xmm_calc_sfb_noise.c">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="..\libmp3lame\vector\xmm_fft.c">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="..\libmp3lame\vector\avx512_quantize_lines.c">
       <Filter>Source</Filter>
     </ClCompile>
@@ -116,6 +119,9 @@
       <Filter>Include</Filter>
     </ClInclude>
     <ClInclude Include="..\libmp3lame\lame_global_flags.h">
+      <Filter>Include</Filter>
+    </ClInclude>
+    <ClInclude Include="..\libmp3lame\vector\fft_kernel.h">
       <Filter>Include</Filter>
     </ClInclude>
     <ClInclude Include="..\libmp3lame\vector\lame_intrin.h">

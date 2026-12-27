@@ -62,6 +62,13 @@ void
 init_xrpow_core_sse(gr_info * const cod_info, FLOAT xrpow[SAMPLES_PER_GRANULE], int upper, FLOAT * sum);
 
 
+/* The FFT of fft.c.  It computes the same lines as the C form, up to the
+ * rounding: the order of the additions differs.
+ */
+void
+fft_real_sse2(FftConst_t const *cst, sample_t const *s, FLOAT *x, int n);
+
+
 /*
  *  The Huffman table search.
  *
