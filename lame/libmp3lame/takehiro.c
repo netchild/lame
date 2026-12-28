@@ -853,7 +853,6 @@ int
 noquant_count_bits(lame_internal_flags const *const gfc,
                    gr_info * const gi, calc_noise_data * prev_noise)
 {
-    SessionConfig_t const *const cfg = &gfc->cfg;
     int     bits = 0;
     int     i, a1, a2;
     int const *const ix = gi->quant.l3_enc;
@@ -942,12 +941,6 @@ noquant_count_bits(lame_internal_flags const *const gfc,
         gi->huffman.table_select[0] = gfc->choose_table(ix, ix + a1, &bits);
     if (a1 < a2)
         gi->huffman.table_select[1] = gfc->choose_table(ix + a1, ix + a2, &bits);
-    if (cfg->use_best_huffman == 2) {
-        gi->huffman.part2_3_length = bits;
-        best_huffman_divide(gfc, gi);
-        bits = gi->huffman.part2_3_length;
-    }
-
 
     if (prev_noise) {
         if (gi->granule.block_type == NORM_TYPE) {
@@ -997,6 +990,45 @@ count_bits(lame_internal_flags const *const gfc,
         }
     }
     return noquant_count_bits(gfc, gi, prev_noise);
+}
+
+
+/**
+ * \internal
+ * \brief The largest share of the limit that the search in
+ *        count_bits_to_limit() is expected to save, as a divisor.
+ */
+#define NEAR_LIMIT_DIVISOR 24
+
+/**
+ * \internal
+ * \brief Quantize a granule and count its bits, for a loop that looks for the
+ *        smallest step size whose bits fit into a limit.
+ *
+ * With the best Huffman coding inside the loop (use_best_huffman 2), a granule
+ * that is a little above the limit gets the full search, because the search
+ * can bring it below. Elsewhere the search would not change what the loop
+ * does next.
+ *
+ * \param gfc         the encoder.
+ * \param xr          the spectrum, raised to the power 3/4.
+ * \param gi          the granule.
+ * \param prev_noise  the noise cache, or NULL.
+ * \param limit       the most bits that the loop accepts.
+ * \return the bits, LARGE_BITS if a value is too large to code.
+ */
+int
+count_bits_to_limit(lame_internal_flags const *const gfc, const FLOAT * const xr,
+                    gr_info * const gi, calc_noise_data * prev_noise, int limit)
+{
+    int const bits = count_bits(gfc, xr, gi, prev_noise);
+
+    if (gfc->cfg.use_best_huffman != 2 || bits <= limit
+        || bits - limit > limit / NEAR_LIMIT_DIVISOR)
+        return bits;
+    gi->huffman.part2_3_length = bits;
+    best_huffman_divide(gfc, gi);
+    return gi->huffman.part2_3_length;
 }
 
 /***********************************************************************

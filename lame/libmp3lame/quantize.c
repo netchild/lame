@@ -378,7 +378,7 @@ bin_search_StepSize(lame_internal_flags * const gfc, gr_info * const cod_info,
     assert(CurrentStep);
     for (;;) {
         int     step;
-        nBits = count_bits(gfc, xrpow, cod_info, 0);
+        nBits = count_bits_to_limit(gfc, xrpow, cod_info, 0, desired_rate);
 
         if (CurrentStep == 1 || nBits == desired_rate)
             break;      /* nothing to adjust anymore */
@@ -419,7 +419,7 @@ bin_search_StepSize(lame_internal_flags * const gfc, gr_info * const cod_info,
 
     while (nBits > desired_rate && cod_info->quant.global_gain < GLOBAL_GAIN_MAX) {
         cod_info->quant.global_gain++;
-        nBits = count_bits(gfc, xrpow, cod_info, 0);
+        nBits = count_bits_to_limit(gfc, xrpow, cod_info, 0, desired_rate);
     }
     gfc->sv_qnt.CurrentStep[ch] = (start - cod_info->quant.global_gain >= 4) ? 4 : 2;
     gfc->sv_qnt.OldValue[ch] = cod_info->quant.global_gain;
@@ -1003,7 +1003,7 @@ balance_noise(lame_internal_flags * gfc,
  * \param gfc         the encoder.
  * \param xrpow       the spectrum, raised to the power 3/4.
  * \param gi          the granule; its global gain and size change.
- * \param prev_noise  the noise cache of count_bits().
+ * \param prev_noise  the noise cache of count_bits_to_limit().
  * \param limit       the most bits the granule may need.
  * \param maxggain    the largest global gain allowed.
  * \return 1 if the granule fits at a gain of \a maxggain or less, else 0.
@@ -1012,7 +1012,8 @@ inline static int
 raise_gain_until_fits(lame_internal_flags const *gfc, FLOAT const *xrpow, gr_info * gi,
                       calc_noise_data * prev_noise, int limit, int maxggain)
 {
-    while ((gi->huffman.part2_3_length = count_bits(gfc, xrpow, gi, prev_noise)) > limit
+    while ((gi->huffman.part2_3_length
+            = count_bits_to_limit(gfc, xrpow, gi, prev_noise, limit)) > limit
            && gi->quant.global_gain <= maxggain)
         gi->quant.global_gain++;
     return gi->quant.global_gain <= maxggain;
@@ -1224,7 +1225,7 @@ iteration_finish_one(lame_internal_flags * gfc, int gr, int ch)
 
     /*  best huffman_divide may save some bits too
      */
-    if (cfg->use_best_huffman == 1)
+    if (cfg->use_best_huffman)
         best_huffman_divide(gfc, cod_info);
 
     /*  update reservoir status after FINAL quantization/bitrate

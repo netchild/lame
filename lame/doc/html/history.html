@@ -78,6 +78,13 @@
 			        rates of 24 kHz and below. VBR files get about 0.1 to
 			        0.2 percent smaller. CBR and ABR
 			        have more bits left for the music.</span></li>
+			    <li><span class="quality">With <i>-q 0</i>, CBR, ABR and
+			        <i>--vbr-old</i> also use this search while they look
+			        for the finest step size that fits into the bits of a
+			        granule. More granules then get a finer step size. ABR
+			        files get about 1 percent larger. This makes a CBR
+			        encode with <i>-q 0</i> between 8 percent (64 kbps)
+			        and 45 percent (320 kbps) slower.</span></li>
 			    <li><span class="quality">The presets for speech and for
 			        radio filter the sound like the channel they are
 			        named after. The speech presets remove the bass,

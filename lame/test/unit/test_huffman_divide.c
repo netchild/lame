@@ -443,6 +443,96 @@ test_mpeg25(LAME_UNUSED void **state)
     check_rate(11025);
 }
 
+/** A global gain with the step size 1: a line keeps its value. */
+#define GAIN_OF_STEP_1 210
+
+/**
+ * @brief Counts the bits of a granule for a limit, and checks what the search did.
+ * @param gfc  the encoder.
+ * @param xr  the spectrum, raised to the power 3/4.
+ * @param start  the granule before the count.
+ * @param limit  the limit.
+ * @param searched  whether the search has to run.
+ * @return the bits.
+ */
+static int
+check_limit(lame_internal_flags const *gfc, FLOAT const *xr, gr_info const *start, int limit,
+            int searched)
+{
+    gr_info *const gi = calloc(1, sizeof(*gi));
+    gr_info *const want = calloc(1, sizeof(*want));
+    int     bits;
+
+    assert_non_null(gi);
+    assert_non_null(want);
+    *want = *start;
+    want->huffman.part2_3_length = count_bits(gfc, xr, want, NULL);
+    if (searched)
+        best_huffman_divide(gfc, want);
+
+    *gi = *start;
+    bits = count_bits_to_limit(gfc, xr, gi, NULL, limit);
+    assert_int_equal(bits, want->huffman.part2_3_length);
+    gi->huffman.part2_3_length = bits;
+    assert_int_equal(count_granule(gfc, gi), bits);
+    assert_int_equal(gi->huffman.big_values, want->huffman.big_values);
+    free(want);
+    free(gi);
+    return bits;
+}
+
+/**
+ * @brief The search inside the loop runs a little above the limit, and only at quality 0.
+ * @param state  the cmocka state, unused.
+ */
+static void
+test_near_limit(LAME_UNUSED void **state)
+{
+    static const int quality[] = { 0, 3 };
+    static FLOAT xr[SAMPLES_PER_GRANULE];
+    int     q, i, k, below = 0;
+
+    for (q = 0; q < (int) dimension_of(quality); q++) {
+        lame_t const gf = lame_init();
+        gr_info *const start = calloc(1, sizeof(*start));
+        lame_internal_flags const *gfc;
+
+        assert_non_null(gf);
+        assert_non_null(start);
+        assert_int_equal(lame_set_quality(gf, quality[q]), 0);
+        assert_int_equal(lame_init_params(gf), 0);
+        gfc = gf->internal_flags;
+        start->granule.block_type = NORM_TYPE;
+        start->granule.max_nonzero_coeff = SAMPLES_PER_GRANULE - 1;
+        start->granule.sfbmax = start->granule.psymax = SBMAX_l;
+        for (k = 0; k < SBMAX_l; k++)
+            start->granule.width[k] = gfc->scalefac_band.l[k + 1] - gfc->scalefac_band.l[k];
+        start->quant.global_gain = GAIN_OF_STEP_1;
+        seed = 1;
+        for (i = 0; i < GRANULES; i++) {
+            int     bits, near;
+
+            fill_granule(start->quant.l3_enc);
+            start->quant.xrpow_max = 0;
+            for (k = 0; k < SAMPLES_PER_GRANULE; k++) {
+                /* the largest value needs room for the rounding */
+                xr[k] = (FLOAT) Min(start->quant.l3_enc[k], 8190);
+                start->quant.xrpow_max = Max(start->quant.xrpow_max, xr[k]);
+            }
+            bits = check_limit(gfc, xr, start, LARGE_BITS, 0);
+            (void) check_limit(gfc, xr, start, bits, 0);
+            (void) check_limit(gfc, xr, start, bits / 2, 0);
+            near = bits - bits / 50;
+            if (near < bits)
+                below += check_limit(gfc, xr, start, near, quality[q] == 0) <= near;
+        }
+        if (quality[q] == 0)
+            assert_true(below > 0);
+        free(start);
+        lame_close(gf);
+    }
+}
+
 int
 main(void)
 {
@@ -450,6 +540,7 @@ main(void)
         cmocka_unit_test(test_mpeg1),
         cmocka_unit_test(test_mpeg2),
         cmocka_unit_test(test_mpeg25),
+        cmocka_unit_test(test_near_limit),
     };
     return cmocka_run_group_tests(tests, NULL, NULL);
 }

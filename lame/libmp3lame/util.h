@@ -441,7 +441,7 @@ extern  "C" {
                                 */
 
         int     subblock_gain; /*  0 = no, 1 = yes */
-        int     use_best_huffman; /* 0 = no.  1=outside loop  2=inside loop(slow) */
+        int     use_best_huffman; /* 0 = no.  1=outside loop  2=also inside loop */
         int     noise_shaping_amp; /* enum noise_shaping_amp_mode */
 
         int     noise_shaping_stop; /* 0 = stop at over=0, all scalefacs amplified or

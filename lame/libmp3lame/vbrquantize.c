@@ -1306,7 +1306,7 @@ reduce_bit_usage(lame_internal_flags * gfc, int gr, int ch)
 
     /*  best huffman_divide may save some bits too
      */
-    if (cfg->use_best_huffman == 1)
+    if (cfg->use_best_huffman)
         best_huffman_divide(gfc, cod_info);
     return cod_info->huffman.part2_3_length + cod_info->quant.part2_length;
 }

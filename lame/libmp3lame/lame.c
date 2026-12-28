@@ -409,7 +409,7 @@ lame_init_qval(lame_global_flags * gfp)
         signed char noise_shaping, substep, amp, stop, best_huffman, full_outer_loop;
     } qval[10] = {
         /*    ns  substep amp stop huffman outer */
-        /* 0 */ {1, 2, 2, 1, 1, 1},  /* type 2 huffman left out for its slowness, in favor of the full outer loop search */
+        /* 0 */ {1, 2, 2, 1, 2, 1},
         /* 1 */ {1, 2, 2, 1, 1, 0},
         /* 2 */ {1, 2, 1, 1, 1, 0},
         /* 3 */ {1, 0, 1, 1, 1, 0},
@@ -1367,7 +1367,6 @@ init_params(lame_global_flags * gfp)
     gfc->sv_qnt.substep_shaping = gfp->substep_shaping;
     cfg->noise_shaping = gfp->noise_shaping;
     cfg->subblock_gain = gfp->subblock_gain;
-    cfg->use_best_huffman = gfp->use_best_huffman;
     cfg->avg_bitrate = gfp->brate;
     cfg->vbr_avg_bitrate_kbps = gfp->VBR_mean_bitrate_kbps;
     cfg->compression_ratio = gfp->compression_ratio;
@@ -1684,7 +1683,7 @@ huffman_search_name(int use_best_huffman)
     case 1:
         return "best (outside loop)";
     case 2:
-        return "best (inside loop, slow)";
+        return "best (inside and outside loop)";
     default:
         return "normal";
     }

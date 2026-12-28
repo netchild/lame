@@ -1345,10 +1345,11 @@ Priority | Windows | OS/2
     For CBR, ABR and --vbr-old modes, the following table applies
 
 -q 0            Use the best algorithms (Best Huffman coding search,
-                full outer loop, and the highest precision of several
-                parameters).
+                also while looking for the step size, full outer loop,
+                and the highest precision of several parameters).
 
--q 1 to -q 4    Similar to -q 0 without the full outer loop and with
+-q 1 to -q 4    Similar to -q 0 without the full outer loop, with the
+                best Huffman coding search only at the end, and with
                 decreasing precision of parameters the further from -q
                 0. -q 3 is the default
 

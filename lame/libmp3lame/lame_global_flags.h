@@ -66,7 +66,6 @@ struct lame_global_struct {
     int     substep_shaping;
     int     noise_shaping;
     int     subblock_gain;   /*  0 = no, 1 = yes */
-    int     use_best_huffman; /* 0 = no.  1=outside loop  2=inside loop(slow) */
 
     /*
      * set either brate>0  or compression_ratio>0, LAME will compute
