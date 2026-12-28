@@ -49,36 +49,18 @@
 #include "encoder.h"
 #include "util.h"
 #include "fft.h"
+#include "shared_tables.h"
 
 #include "vector/lame_intrin.h"
 
-#ifdef HAVE_C11_ATOMICS
-# include <stdatomic.h>
-#endif
-
 /**
  * \internal
- * \brief The tables of the FFTs, shared by all encoders.
- *
- * init_fft() fills them without a lock, so two threads can fill them at the
- * same time, also while an encoder uses them. This is a known and accepted
- * race: the values are the same every time, and each element is written once,
- * with its final value. A thread reads the same value before and after the
- * write of another one.
+ * \brief The tables of the FFTs, shared by all encoders, see shared_tables.h.
  */
 static FftConst_t fft_tables;
 
-#ifdef HAVE_C11_ATOMICS
-/**
- * \internal
- * \brief Not 0 when #fft_tables is complete.
- *
- * It is stored with release and loaded with acquire order, so a thread that
- * reads it as set also sees the complete tables. A build without C11 atomics
- * fills the tables for every encoder.
- */
-static atomic_int fft_tables_ready;
-#endif
+/** \internal \brief The flag of #fft_tables. */
+static shared_tables_flag_t fft_tables_flag;
 
 
 /**
@@ -405,14 +387,10 @@ fft_init_tables(void)
 void
 init_fft(lame_internal_flags * const gfc)
 {
-#ifdef HAVE_C11_ATOMICS
-    if (!atomic_load_explicit(&fft_tables_ready, memory_order_acquire)) {
+    if (!shared_tables_ready(&fft_tables_flag)) {
         fft_init_tables();
-        atomic_store_explicit(&fft_tables_ready, 1, memory_order_release);
+        shared_tables_set_ready(&fft_tables_flag);
     }
-#else
-    fft_init_tables();
-#endif
 
     gfc->fft_real = fft_real_c;
 #if defined( HAVE_SSE2_INTRINSICS )

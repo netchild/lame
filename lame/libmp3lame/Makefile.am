@@ -87,6 +87,7 @@ noinst_HEADERS= \
 	quantize_pvt.h \
 	reservoir.h \
 	set_get.h \
+	shared_tables.h \
 	tables.h \
 	util.h \
 	vbrquantize.h \

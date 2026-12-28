@@ -166,6 +166,9 @@
     <ClInclude Include="..\libmp3lame\set_get.h">
       <Filter>Include</Filter>
     </ClInclude>
+    <ClInclude Include="..\libmp3lame\shared_tables.h">
+      <Filter>Include</Filter>
+    </ClInclude>
     <ClInclude Include="..\libmp3lame\tables.h">
       <Filter>Include</Filter>
     </ClInclude>

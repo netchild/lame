@@ -33,11 +33,8 @@
 #include "util.h"
 #include "quantize_pvt.h"
 #include "huffman_search.h"
+#include "shared_tables.h"
 #include "tables.h"
-
-#ifdef HAVE_C11_ATOMICS
-# include <stdatomic.h>
-#endif
 
 #if defined( HAVE_SSE2_INTRINSICS ) || defined( HAVE_NEON_INTRINSICS )
 #include "vector/lame_intrin.h"
@@ -1038,24 +1035,13 @@ count_bits_to_limit(lame_internal_flags const *const gfc, const FLOAT * const xr
 
 /**
  * \internal
- * \brief The tables of the region search.
- *
- * huffman_init() fills them without a lock. As with the tables of the FFTs,
- * this is a known and accepted race: every encoder writes the same values, and
- * each element is written once, with its final value.
+ * \brief The tables of the region search, shared by all encoders, see
+ *        shared_tables.h.
  */
 static region_tables_t region_tables;
 
-#ifdef HAVE_C11_ATOMICS
-/**
- * \internal
- * \brief Not 0 when #region_tables is complete.
- *
- * It is stored with release and loaded with acquire order, so a thread that
- * reads it as set also sees the complete tables.
- */
-static atomic_int region_tables_ready;
-#endif
+/** \internal \brief The flag of #region_tables. */
+static shared_tables_flag_t region_tables_flag;
 
 
 /**
@@ -1716,14 +1702,10 @@ huffman_init(lame_internal_flags * const gfc)
 {
     int     i;
 
-#ifdef HAVE_C11_ATOMICS
-    if (!atomic_load_explicit(&region_tables_ready, memory_order_acquire)) {
+    if (!shared_tables_ready(&region_tables_flag)) {
         region_tables_init();
-        atomic_store_explicit(&region_tables_ready, 1, memory_order_release);
+        shared_tables_set_ready(&region_tables_flag);
     }
-#else
-    region_tables_init();
-#endif
 
     /* Ascending, so the widest implementation the machine offers is the one
        left standing, and a tier that has no routines of its own still gets
