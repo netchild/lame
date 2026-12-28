@@ -8,6 +8,8 @@
  * divides by a smoothed sum, and the sum can be near zero. So the entropy
  * that the bit allocation gets can be far outside the range of an int. These
  * tests call internal symbols, so the test links the static archive.
+ *
+ * The file also tests the masking adjustment, which changes the entropy.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -18,6 +20,7 @@
 #include <stddef.h>
 #include <setjmp.h>
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 
 #include <cmocka.h>
@@ -91,6 +94,54 @@ test_on_pe_extreme_entropy(LAME_UNUSED void **state)
     lame_close(gf);
 }
 
+/**
+ * @brief Checks that a session applies its masking adjustment from the first
+ *        frame on.
+ *
+ * The psychoacoustic model reads the adjustment as a factor, one for long and
+ * one for short blocks. Both must hold the values of the session before the
+ * first frame, and encoding must not change them.
+ *
+ * @param state cmocka fixture state (unused).
+ */
+static void
+test_masking_adjustment_before_the_first_frame(LAME_UNUSED void **state)
+{
+    static short pcm[4 * 1152];
+    static unsigned char mp3buf[LAME_MAXMP3BUFFER];
+    static const vbr_mode modes[] = { vbr_off, vbr_abr, vbr_rh, vbr_mtrh };
+    size_t  i, k;
+
+    for (i = 0; i < dimension_of(pcm); i++) {
+        pcm[i] = (short) (12000 - 24 * (int) (i % 1000));
+    }
+    for (k = 0; k < dimension_of(modes); k++) {
+        lame_t  gf = lame_init();
+        lame_internal_flags *gfc;
+        FLOAT   factor_l, factor_s;
+
+        assert_non_null(gf);
+        assert_int_equal(lame_set_in_samplerate(gf, 44100), 0);
+        assert_int_equal(lame_set_num_channels(gf, 1), 0);
+        assert_int_equal(lame_set_VBR(gf, modes[k]), 0);
+        assert_int_equal(lame_set_brate(gf, 256), 0);
+        assert_int_equal(lame_set_VBR_mean_bitrate_kbps(gf, 256), 0);
+        assert_true(lame_init_params(gf) >= 0);
+        gfc = gf->internal_flags;
+        factor_l = pow(10.0, gfc->sv_qnt.mask_adjust * 0.1);
+        factor_s = modes[k] == vbr_mtrh ? factor_l : pow(10.0, gfc->sv_qnt.mask_adjust_short * 0.1);
+        if (modes[k] == vbr_off || modes[k] == vbr_abr) {
+            assert_true(factor_l < 1);
+        }
+        assert_true(gfc->sv_qnt.masking_lower_l == factor_l);
+        assert_true(gfc->sv_qnt.masking_lower_s == factor_s);
+        assert_true(lame_encode_buffer(gf, pcm, pcm, (int) dimension_of(pcm), mp3buf, (int) sizeof mp3buf) > 0);
+        assert_true(gfc->sv_qnt.masking_lower_l == factor_l);
+        assert_true(gfc->sv_qnt.masking_lower_s == factor_s);
+        lame_close(gf);
+    }
+}
+
 /** @brief Runs the perceptual entropy tests. */
 int
 main(void)
@@ -98,6 +149,7 @@ main(void)
     const struct CMUnitTest tests[] = {
         cmocka_unit_test(test_bits_in_range),
         cmocka_unit_test(test_on_pe_extreme_entropy),
+        cmocka_unit_test(test_masking_adjustment_before_the_first_frame),
     };
     return cmocka_run_group_tests(tests, NULL, NULL);
 }

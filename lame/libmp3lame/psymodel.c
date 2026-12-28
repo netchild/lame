@@ -1169,7 +1169,7 @@ vbrpsy_compute_masking_s(lame_internal_flags * gfc, const FLOAT(*fftenergy_s)[HB
         int const delta = mask_add_delta(mask_idx_s[b]);
         int     dd, dd_n;
         FLOAT   x, ecb, avg_mask;
-        FLOAT const masking_lower = gds->masking_lower[b] * gfc->sv_qnt.masking_lower;
+        FLOAT const masking_lower = gds->masking_lower[b] * gfc->sv_qnt.masking_lower_s;
 
         dd = mask_idx_s[kk];
         dd_n = 1;
@@ -1233,7 +1233,7 @@ vbrpsy_compute_masking_l(lame_internal_flags * gfc, const FLOAT fftenergy[HBLKSI
     k = 0;
     for (b = 0; b < gdl->npart; b++) {
         FLOAT   x, ecb, avg_mask, t;
-        FLOAT const masking_lower = gdl->masking_lower[b] * gfc->sv_qnt.masking_lower;
+        FLOAT const masking_lower = gdl->masking_lower[b] * gfc->sv_qnt.masking_lower_l;
         /* convolve the partitioned energy with the spreading function */
         int     kk = gdl->s3ind[b][0];
         int const last = gdl->s3ind[b][1];
@@ -1708,10 +1708,10 @@ L3psycho_anal_vbr(lame_internal_flags * gfc,
             mr = &masking_ratio[gr_out][chn];
         }
         if (type == SHORT_TYPE) {
-            ppe[chn] = pecalc_s(mr, gfc->sv_qnt.masking_lower);
+            ppe[chn] = pecalc_s(mr, gfc->sv_qnt.masking_lower_s);
         }
         else {
-            ppe[chn] = pecalc_l(mr, gfc->sv_qnt.masking_lower);
+            ppe[chn] = pecalc_l(mr, gfc->sv_qnt.masking_lower_l);
         }
 
         if (plt) {

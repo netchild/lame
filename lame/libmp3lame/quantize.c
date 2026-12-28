@@ -1373,24 +1373,27 @@ get_framebits(lame_internal_flags * gfc, int frameBits[15])
 
 /**
  * \internal
- * \brief Sets the masking_lower factor of a granule and channel from the
- *        masking adjustment of its block type.
- * \param gfc       the encoder state; receives sv_qnt.masking_lower.
- * \param cod_info  the granule and channel.
- * \param adjust    subtracted from the masking adjustment, in dB.
+ * \brief Lowers all masking thresholds of a granule and channel.
+ * \param ratio  the thresholds from the psychoacoustic model.
+ * \param db     by how much to lower them, in dB.
+ * \return the lowered thresholds, with the energies as they were.
  */
-static void
-set_masking_lower(lame_internal_flags * gfc, gr_info const *cod_info, FLOAT adjust)
+static III_psy_ratio
+lower_thresholds(III_psy_ratio const *ratio, FLOAT db)
 {
-    FLOAT   masking_lower_db;
+    III_psy_ratio lowered = *ratio;
+    FLOAT const factor = pow(10.0, -db * 0.1);
+    int     sfb, i;
 
-    if (cod_info->granule.block_type != SHORT_TYPE) { /* NORM, START or STOP type */
-        masking_lower_db = gfc->sv_qnt.mask_adjust - adjust;
+    for (sfb = 0; sfb < SBMAX_l; sfb++) {
+        lowered.thm.l[sfb] *= factor;
     }
-    else {
-        masking_lower_db = gfc->sv_qnt.mask_adjust_short - adjust;
+    for (sfb = 0; sfb < SBMAX_s; sfb++) {
+        for (i = 0; i < 3; i++) {
+            lowered.thm.s[sfb][i] *= factor;
+        }
     }
-    gfc->sv_qnt.masking_lower = pow(10.0, masking_lower_db * 0.1);
+    return lowered;
 }
 
 /**
@@ -1446,6 +1449,7 @@ VBR_old_prepare(lame_internal_flags * gfc,
         }
         for (ch = 0; ch < cfg->channels_out; ++ch) {
             gr_info *const cod_info = &gfc->l3_side.tt[gr][ch];
+            III_psy_ratio lowered;
 
             if (cod_info->granule.block_type != SHORT_TYPE) { /* NORM, START or STOP type */
                 adjust = 1.28 / (1 + exp(3.5 - pe[gr][ch] / 300.)) - 0.05;
@@ -1453,10 +1457,10 @@ VBR_old_prepare(lame_internal_flags * gfc,
             else {
                 adjust = 2.56 / (1 + exp(3.5 - pe[gr][ch] / 300.)) - 0.14;
             }
-            set_masking_lower(gfc, cod_info, adjust);
+            lowered = lower_thresholds(&ratio[gr][ch], adjust);
 
             init_outer_loop(gfc, cod_info);
-            bands[gr][ch] = calc_xmin(gfc, &ratio[gr][ch], cod_info, l3_xmin[gr][ch]);
+            bands[gr][ch] = calc_xmin(gfc, &lowered, cod_info, l3_xmin[gr][ch]);
             if (bands[gr][ch])
                 analog_silence = 0;
 
@@ -1641,8 +1645,6 @@ VBR_new_prepare(lame_internal_flags * gfc,
         }
         for (ch = 0; ch < cfg->channels_out; ++ch) {
             gr_info *const cod_info = &gfc->l3_side.tt[gr][ch];
-
-            gfc->sv_qnt.masking_lower = pow(10.0, gfc->sv_qnt.mask_adjust * 0.1);
 
             init_outer_loop(gfc, cod_info);
             if (0 != calc_xmin(gfc, &ratio[gr][ch], cod_info, l3_xmin[gr][ch]))
@@ -1951,8 +1953,6 @@ ABR_iteration_loop(lame_internal_flags * gfc, const FLOAT pe[2][2],
         }
         for (ch = 0; ch < cfg->channels_out; ch++) {
             cod_info = &l3_side->tt[gr][ch];
-            set_masking_lower(gfc, cod_info, 0);
-
 
             /*  cod_info, scalefac and xrpow get initialized in init_outer_loop
              */
@@ -2030,7 +2030,6 @@ CBR_iteration_loop(lame_internal_flags * gfc, const FLOAT pe[2][2],
 
         for (ch = 0; ch < cfg->channels_out; ch++) {
             cod_info = &l3_side->tt[gr][ch];
-            set_masking_lower(gfc, cod_info, 0);
 
             /*  init_outer_loop sets up cod_info, scalefac and xrpow
              */

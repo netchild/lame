@@ -85,6 +85,12 @@
 			        files get about 1 percent larger. This makes a CBR
 			        encode with <i>-q 0</i> between 8 percent (64 kbps)
 			        and 45 percent (320 kbps) slower.</span></li>
+			    <li><span class="quality"><i>--vbr-old</i> lowers the masking
+			        thresholds of each granule by the amount calculated for
+			        this granule. The amount no longer comes from the frame
+			        before. CBR and ABR from 160 kbps on do the same after
+			        a short block. File sizes with <i>--vbr-old</i> change
+			        by up to about 1 percent.</span></li>
 			    <li><span class="quality">The presets for speech and for
 			        radio filter the sound like the channel they are
 			        named after. The speech presets remove the bass,

@@ -485,7 +485,6 @@ copy_analysis_output(lame_internal_flags * gfc, const sample_t *const inbuf[2],
             gfc->pinfo->pcmdata[ch][j] = inbuf[ch][j - FFTOFFSET];
         }
     }
-    gfc->sv_qnt.masking_lower = 1.0;
 
     set_frame_pinfo(gfc, masking);
 }

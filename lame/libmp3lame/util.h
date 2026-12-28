@@ -400,7 +400,8 @@ extern  "C" {
         /* variables for nspsytune */
         FLOAT   longfact[SBMAX_l];
         FLOAT   shortfact[SBMAX_s];
-        FLOAT   masking_lower;
+        FLOAT   masking_lower_l; /* mask_adjust as a factor, for long blocks */
+        FLOAT   masking_lower_s; /* the same for short blocks */
         FLOAT   mask_adjust; /* the dbQ stuff */
         FLOAT   mask_adjust_short; /* the dbQ stuff */
         int     OldValue[2];

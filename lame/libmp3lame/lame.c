@@ -1327,6 +1327,13 @@ init_params(lame_global_flags * gfp)
         gfc->sv_qnt.mask_adjust += gfp->tune_value_a;
         gfc->sv_qnt.mask_adjust_short += gfp->tune_value_a;
     }
+    gfc->sv_qnt.masking_lower_l = pow(10.0, gfc->sv_qnt.mask_adjust * 0.1);
+    if (cfg->vbr == vbr_mt || cfg->vbr == vbr_mtrh) {
+        gfc->sv_qnt.masking_lower_s = gfc->sv_qnt.masking_lower_l;
+    }
+    else {
+        gfc->sv_qnt.masking_lower_s = pow(10.0, gfc->sv_qnt.mask_adjust_short * 0.1);
+    }
 
 
     if (cfg->vbr != vbr_off) { /* choose a min/max bitrate for VBR */
@@ -2929,7 +2936,8 @@ lame_init_internal_flags(lame_internal_flags* gfc)
     gfc->sv_qnt.OldValue[1] = 180;
     gfc->sv_qnt.CurrentStep[0] = 4;
     gfc->sv_qnt.CurrentStep[1] = 4;
-    gfc->sv_qnt.masking_lower = 1;
+    gfc->sv_qnt.masking_lower_l = 1;
+    gfc->sv_qnt.masking_lower_s = 1;
 
     /* The reason for
      *       int mf_samples_to_encode = ENCDELAY + POSTDELAY;
