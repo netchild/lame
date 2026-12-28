@@ -475,6 +475,15 @@ static const DWORD HELD_FRAMES_MPEG2 = 6;
 static const int RESERVOIR_BYTES_MPEG1 = 511;
 /// The same in MPEG-2 and MPEG-2.5: 8 bits (ISO/IEC 13818-3, 2.4.1.2).
 static const int RESERVOIR_BYTES_MPEG2 = 255;
+/// The bytes of a frame header.
+static const int HEADER_BYTES = 4;
+/// The bytes of the CRC that can follow the header.
+static const int CRC_BYTES = 2;
+/// The bytes of the side information of a frame of MPEG-1, for one and for
+/// two channels (ISO/IEC 11172-3, 2.4.1.7).
+static const int SIDE_INFO_BYTES_MPEG1[2] = { 17, 32 };
+/// The same for MPEG-2 and MPEG-2.5 (ISO/IEC 13818-3, 2.4.1.2).
+static const int SIDE_INFO_BYTES_MPEG2[2] = { 9, 17 };
 /// The index of the lowest bitrate in the tables of lame_get_bitrate().
 static const int LOWEST_BITRATE_INDEX = 1;
 
@@ -488,7 +497,10 @@ static const int LOWEST_BITRATE_INDEX = 1;
 	holds back: LAME returns a frame only once the frames whose main data
 	begin in it are encoded. They are counted in frames of the lowest bitrate
 	the stream can have, its bitrate for CBR, the lowest of the MPEG version
-	otherwise, as silent frames of VBR and ABR can have it.
+	otherwise, as silent frames of VBR and ABR can have it. A frame of a CBR
+	stream takes only its main data from the reservoir, not its header and
+	side information, which are most of a frame at the lowest bitrates. For
+	VBR and ABR the size of the largest frame leaves enough room for them.
 */
 void ACMStream::read_bounds()
 {
@@ -499,10 +511,15 @@ void ACMStream::read_bounds()
 		? lame_get_brate( gfp ) : lame_get_bitrate( lame_get_version( gfp ), LOWEST_BITRATE_INDEX );
 	int const smallest_frame = frame_samples * lowest_kbps * BYTES_PER_KBPS / lame_get_out_samplerate( gfp );
 	int const reservoir = frame_samples == MPEG1_FRAME_SAMPLES ? RESERVOIR_BYTES_MPEG1 : RESERVOIR_BYTES_MPEG2;
+	int const channel_index = lame_get_mode( gfp ) == MONO ? 0 : 1;
+	int const side_bytes = HEADER_BYTES + (lame_get_error_protection( gfp ) ? CRC_BYTES : 0)
+		+ (frame_samples == MPEG1_FRAME_SAMPLES ? SIDE_INFO_BYTES_MPEG1 : SIDE_INFO_BYTES_MPEG2)[channel_index];
+	int const main_data = lame_get_VBR( gfp ) == vbr_off && smallest_frame > side_bytes
+		? smallest_frame - side_bytes : smallest_frame;
 	DWORD const largest_frame = DWORD(frame_samples * kbps * BYTES_PER_KBPS
 		/ lame_get_out_samplerate( gfp )) + PADDING_BYTES;
 	DWORD const held_frames = (frame_samples == MPEG1_FRAME_SAMPLES ? HELD_FRAMES_MPEG1 : HELD_FRAMES_MPEG2)
-		+ DWORD((reservoir + smallest_frame - 1) / smallest_frame);
+		+ DWORD((reservoir + main_data - 1) / main_data);
 
 	// A frame holds frame_samples samples of the output rate
 	my_FrameInput = double(frame_samples) * my_SamplesPerSec / lame_get_out_samplerate( gfp );

@@ -1419,8 +1419,7 @@ void ACM::BuildFormatList(const FormatListSettings & the_Settings, unsigned int 
 
 	FillRateTables();
 
-	// CBR bitrates of the configured range. The MPEG-2 and MPEG-2.5 formats
-	// are entered with vbr_abr, which the host reads in fdwFlags.
+	// CBR bitrates of the configured range
 	if (the_Settings.cbr && (the_Families & FAMILY_CBR) != 0)
 	{
 		std::vector<unsigned int> const cbr1 = CbrBitrates(the_Settings, mpeg1_bitrate, SIZE_BITRATE_MPEG1);
@@ -1433,7 +1432,7 @@ void ACM::BuildFormatList(const FormatListSettings & the_Settings, unsigned int 
 				           vbr_off, the_List);
 			if (!cbr2.empty())
 				AddFormats(the_Settings, mpeg2_freq, SIZE_FREQ_MPEG2, &cbr2[0], (unsigned int) cbr2.size(), channel,
-				           vbr_abr, the_List);
+				           vbr_off, the_List);
 		}
 	}
 

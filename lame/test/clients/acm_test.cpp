@@ -38,6 +38,7 @@
 #include <string.h>
 #include <wchar.h>
 
+#include <string>
 #include <vector>
 
 #include "ctest.h"
@@ -514,6 +515,12 @@ test_abr_ladder_below_step(void)
  */
 #define ACM_FLAGS_VBR(quality) (0x40000000UL | ((unsigned long) (quality) << 24))
 
+/** @brief The fdwFlags bits with which the codec marks ABR and VBR formats. */
+#define ACM_FLAGS_MODE_BITS 0xC0000000UL
+
+/** @brief The lowest MPEG-1 sample rate, in Hz. */
+#define LOWEST_MPEG1_RATE 32000
+
 /** @brief Gives the test the format list and the VBR table of a codec object
  *         compiled into it. */
 class VbrTable : public ACM
@@ -538,15 +545,22 @@ public:
     }
 
     /**
-     * @brief Fills in the format of one entry of the list, and its name.
+     * @brief Fills in the format of one entry of the list.
      * @param index  the entry
      * @param mp3    receives the format
-     * @param name   receives the name, ACMFORMATDETAILS_FORMAT_CHARS wide characters
+     * @return the name, empty if it cannot be converted
      */
-    void Format(DWORD index, MPEGLAYER3WAVEFORMAT *mp3, WCHAR *name) const
+    std::string Format(size_t index, MPEGLAYER3WAVEFORMAT *mp3) const
     {
+        WCHAR wide[ACMFORMATDETAILS_FORMAT_CHARS];
+        char name[ACMFORMATDETAILS_FORMAT_CHARS];
+
         memset(mp3, 0, sizeof(*mp3));
-        GetMP3FormatForIndex(index, mp3->wfx, name);
+        GetMP3FormatForIndex((DWORD) index, mp3->wfx, wide);
+        if (WideCharToMultiByte(CP_ACP, 0, wide, -1, name, sizeof(name), NULL, NULL) == 0) {
+            return std::string();
+        }
+        return name;
     }
 };
 
@@ -577,6 +591,46 @@ write_vbr_config(const char *vbr)
 }
 
 /**
+ * @brief Checks the formats that the codec lists with only CBR switched on.
+ *
+ * At every sample rate, a CBR format carries none of the codec's ABR and VBR
+ * bits in its flags, and its name says CBR.
+ */
+static void
+test_cbr_format_list(void)
+{
+    char detail[CTEST_DETAIL_CHARS];
+    unsigned low = 0, right = 0;
+    size_t k;
+
+    printf("the CBR formats in the format list\n");
+    if (!write_vbr_config("<ABR use=\"false\" /><VBR use=\"false\" />")) {
+        CHECK(0, "the configuration file could be written");
+        return;
+    }
+
+    VbrTable acm;
+    const std::vector<bitrate_item> &list = acm.List();
+
+    for (k = 0; k < list.size(); k++) {
+        MPEGLAYER3WAVEFORMAT mp3;
+        std::string const name = acm.Format(k, &mp3);
+
+        if (list[k].frequency < LOWEST_MPEG1_RATE) {
+            low++;
+        }
+        if (list[k].mode == vbr_off && (mp3.fdwFlags & ACM_FLAGS_MODE_BITS) == 0
+            && name.find("CBR ") != std::string::npos) {
+            right++;
+        }
+    }
+    sprintf(detail, "%u formats, %u of them below 32 kHz, %u CBR", (unsigned) list.size(), low, right);
+    CHECK(low > 0 && low < list.size() && right == list.size(),
+          "only CBR on: every format of the list is a CBR format, at every sample rate");
+    printf("        %s\n", detail);
+}
+
+/**
  * @brief Checks the VBR formats that the codec lists.
  *
  * With VBR on and the levels 2 to 4, the list holds one VBR format for each of
@@ -602,8 +656,6 @@ test_vbr_format_list(void)
 
         for (k = 0; k < list.size(); k++) {
             MPEGLAYER3WAVEFORMAT mp3;
-            WCHAR wide[ACMFORMATDETAILS_FORMAT_CHARS];
-            char name[ACMFORMATDETAILS_FORMAT_CHARS];
             char want[64];
 
             if (list[k].mode != vbr_mtrh) {
@@ -615,14 +667,13 @@ test_vbr_format_list(void)
                 && list[k].bitrate != 0) {
                 right++;
             }
-            acm.Format((DWORD) k, &mp3, wide);
+            std::string const name = acm.Format(k, &mp3);
             if (mp3.fdwFlags == ACM_FLAGS_VBR(list[k].quality)
                 && mp3.wfx.nAvgBytesPerSec == list[k].bitrate * 1000 / 8) {
                 flagged++;
             }
-            WideCharToMultiByte(CP_ACP, 0, wide, -1, name, sizeof(name), NULL, NULL);
             sprintf(want, "VBR quality %u (about %u kbps)", list[k].quality, list[k].bitrate);
-            if (strstr(name, want) != NULL) {
+            if (name.find(want) != std::string::npos) {
                 named++;
             }
         }
@@ -948,16 +999,13 @@ test_format_families(void)
 
             for (k = 0; k < list.size(); k++) {
                 MPEGLAYER3WAVEFORMAT mp3;
-                WCHAR wide[ACMFORMATDETAILS_FORMAT_CHARS];
-                char name[ACMFORMATDETAILS_FORMAT_CHARS];
                 int f;
 
                 if (list[k].frequency != 44100 || list[k].channels != 2)
                     continue;
-                acm.Format((DWORD) k, &mp3, wide);
-                WideCharToMultiByte(CP_ACP, 0, wide, -1, name, sizeof(name), NULL, NULL);
+                std::string const name = acm.Format(k, &mp3);
                 for (f = 0; f < 3; f++) {
-                    if (strncmp(name, want[f], strlen(want[f])) == 0)
+                    if (name.compare(0, strlen(want[f]), want[f]) == 0)
                         found[f] = 1;
                 }
             }
@@ -5664,8 +5712,8 @@ check_behind_the_wrapper(HACMDRIVER had, const wrapper_format *want)
  * what the conversions return. The ACM Wrapper comes from the Audio
  * Compressors category, as documented. One format of each MPEG version
  * that LAME writes: MPEG-1, MPEG-2, and MPEG-2.5, the extension of MPEG-2 to
- * 8, 11.025 and 12 kHz that is not part of ISO/IEC 13818-3. The codec
- * offers its MPEG-2 and MPEG-2.5 formats as ABR.
+ * 8, 11.025 and 12 kHz that is not part of ISO/IEC 13818-3. MPEG-2 also
+ * with ABR.
  *
  * @param driver the path of the codec
  */
@@ -5674,8 +5722,9 @@ test_behind_the_acm_wrapper(const char *driver)
 {
     static const wrapper_format formats[] = {
         { 44100, 128000 / 8, ACM_FLAGS_CBR, "44100 Hz, 128 kbit/s CBR (MPEG-1)" },
-        { 22050, 64000 / 8, ACM_FLAGS_ABR, "22050 Hz, 64 kbit/s ABR (MPEG-2)" },
-        { 8000, 32000 / 8, ACM_FLAGS_ABR, "8000 Hz, 32 kbit/s ABR (MPEG-2.5)" },
+        { 22050, 64000 / 8, ACM_FLAGS_CBR, "22050 Hz, 64 kbit/s CBR (MPEG-2)" },
+        { 22050, 80000 / 8, ACM_FLAGS_ABR, "22050 Hz, 80 kbit/s ABR (MPEG-2)" },
+        { 8000, 32000 / 8, ACM_FLAGS_CBR, "8000 Hz, 32 kbit/s CBR (MPEG-2.5)" },
     };
     HMODULE mod = LoadLibraryA(driver);
     HACMDRIVERID hadid = NULL;
@@ -5719,6 +5768,7 @@ main(int argc, char **argv)
     test_malformed_config();
     test_abr_range_config();
     test_abr_ladder_below_step();
+    test_cbr_format_list();
     test_vbr_format_list();
     test_vbr_limits_in_the_list();
     test_advanced_settings_file();
