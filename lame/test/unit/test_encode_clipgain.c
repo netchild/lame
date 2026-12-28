@@ -71,10 +71,7 @@ encode_with_peak_measurement(short const *left, short const *right)
        without the decoder refuses it here rather than accepting it and
        measuring nothing, so the caller has an answer and so has this test. */
     if (lame_set_decode_on_the_fly(gfp, 1) != 0) {
-        /* The result is not asserted: this instance never reached
-           lame_init_params(), and closing one that did not is reported as a
-           failure although it frees everything. */
-        (void) lame_close(gfp);
+        assert_int_equal(lame_close(gfp), 0);
         return NULL;
     }
     assert_int_equal(lame_init_params(gfp), 0);

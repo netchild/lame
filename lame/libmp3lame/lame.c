@@ -2783,7 +2783,7 @@ lame_encode_flush(lame_global_flags * gfp, unsigned char *mp3buffer, int mp3buff
   use the pointer after this call.
 
   Call it for every instance that \c lame_init() returned, also when
-  \c lame_init_params() failed, because a failed initialization still leaves
+  \c lame_init_params() failed or was never called, because there are still
   buffers to free. It does not replace \c lame_encode_flush(). Closing without
   flushing first discards the PCM still in the buffer, and the file then has
   no last frames and no ID3v1 tag.
@@ -2800,10 +2800,10 @@ lame_close(lame_global_flags * gfp)
     if (gfp && gfp->class_id == LAME_ID) {
         lame_internal_flags *const gfc = gfp->internal_flags;
         gfp->class_id = 0;
-        if (NULL == gfc || gfc->class_id != LAME_ID) {
+        if (NULL == gfc) {
             ret = -3;
         }
-        if (NULL != gfc) {
+        else {
             gfc->lame_init_params_successful = 0;
             gfc->class_id = 0;
             /* this routine will free all malloc'd data in gfc, and then free gfc: */

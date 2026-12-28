@@ -121,6 +121,10 @@
 			        pass where a higher one fails. The <i>lame</i>
 			        program resamples above twice the input sample
 			        rate itself, before the encoder.</li>
+			    <li><i>lame_close()</i> returns 0 for an encoder that
+			        was never set up with <i>lame_init_params()</i>.
+			        A program that gives up before that call no longer
+			        gets an error.</li>
 			</ul>
 		    </li>
 		    <li><b>Build and portability</b>

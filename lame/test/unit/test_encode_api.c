@@ -1090,6 +1090,32 @@ group_setup(LAME_UNUSED void **state)
     return 0;
 }
 
+/**
+ * @brief Checks that lame_close() reports success for an instance that never
+ *        reached a complete lame_init_params().
+ *
+ * The first instance never calls lame_init_params(), the second one calls it
+ * with sample rates that it rejects.
+ *
+ * @param state  the cmocka state, unused.
+ */
+static void
+test_close_without_init_params(LAME_UNUSED void **state)
+{
+    lame_t  gfp = lame_init();
+
+    assert_non_null(gfp);
+    assert_int_equal(lame_close(gfp), 0);
+
+    gfp = lame_init();
+    assert_non_null(gfp);
+    assert_int_equal(lame_set_in_samplerate(gfp, 2000), 0);
+    assert_int_equal(lame_set_out_samplerate(gfp, 44100), 0);
+    assert_true(lame_init_params(gfp) < 0);
+    assert_int_equal(lame_close(gfp), 0);
+    assert_int_equal(lame_close(NULL), 0);
+}
+
 /** @brief Registers the tests of the encode API and runs them. */
 int
 main(void)
@@ -1120,6 +1146,7 @@ main(void)
         cmocka_unit_test(test_print_internals_routes_through_callback),
         cmocka_unit_test(test_print_calls_ignore_a_null_instance),
         cmocka_unit_test(test_print_internals_names_the_mpeg_version),
+        cmocka_unit_test(test_close_without_init_params),
     };
     return cmocka_run_group_tests(tests, group_setup, NULL);
 }
