@@ -34,6 +34,7 @@
 #include "util.h"
 #include "quantize_pvt.h"
 #include "reservoir.h"
+#include "shared_tables.h"
 #include "lame-analysis.h"
 #include <float.h>
 
@@ -172,12 +173,18 @@ const scalefac_struct sfBandIndex[9] = {
 FLOAT   pow20[Q_MAX + Q_MAX2 + 1];
 FLOAT   ipow20[Q_MAX];
 FLOAT   pow43[PRECALC_SIZE];
-/* initialized in first call to iteration_init */
 #if TAKEHIRO_IEEE754_HACK
 FLOAT   adj43asm[PRECALC_SIZE];
 #else
 FLOAT   adj43[PRECALC_SIZE];
 #endif
+
+/**
+ * \internal
+ * \brief The flag of the tables for quantization: #pow20, #ipow20, #pow43 and
+ *        #adj43 or \c adj43asm. All encoders share them, see shared_tables.h.
+ */
+static shared_tables_flag_t quantize_tables_flag;
 
 /* 
 compute the ATH for each scalefactor band 
@@ -325,6 +332,35 @@ static float const payload_short[2][4] =
 , {-2.000f, -1.000f, -0.050f, +0.500f}
 };
 
+/**
+ * \internal
+ * \brief Fill the tables for quantization.
+ */
+static void
+quantize_tables_init(void)
+{
+    int     i;
+
+    pow43[0] = 0.0;
+    for (i = 1; i < PRECALC_SIZE; i++)
+        pow43[i] = pow((FLOAT) i, 4.0 / 3.0);
+
+#if TAKEHIRO_IEEE754_HACK
+    adj43asm[0] = 0.0;
+    for (i = 1; i < PRECALC_SIZE; i++)
+        adj43asm[i] = i - 0.5 - pow(0.5 * (pow43[i - 1] + pow43[i]), 0.75);
+#else
+    for (i = 0; i < PRECALC_SIZE - 1; i++)
+        adj43[i] = (i + 1) - pow(0.5 * (pow43[i] + pow43[i + 1]), 0.75);
+    adj43[i] = 0.5;
+#endif
+    for (i = 0; i < Q_MAX; i++)
+        ipow20[i] = pow(2.0, (double) (i - GLOBAL_GAIN_UNITY) * -0.1875);
+    for (i = 0; i <= Q_MAX + Q_MAX2; i++)
+        pow20[i] = pow(2.0, (double) (i - GLOBAL_GAIN_UNITY - Q_MAX2) * 0.25);
+}
+
+
 /************************************************************************/
 /*  initialization for iteration_loop */
 /************************************************************************/
@@ -342,23 +378,10 @@ iteration_init(lame_internal_flags * gfc)
         l3_side->main_data_begin = 0;
         compute_ath(gfc);
 
-        pow43[0] = 0.0;
-        for (i = 1; i < PRECALC_SIZE; i++)
-            pow43[i] = pow((FLOAT) i, 4.0 / 3.0);
-
-#if TAKEHIRO_IEEE754_HACK
-        adj43asm[0] = 0.0;
-        for (i = 1; i < PRECALC_SIZE; i++)
-            adj43asm[i] = i - 0.5 - pow(0.5 * (pow43[i - 1] + pow43[i]), 0.75);
-#else
-        for (i = 0; i < PRECALC_SIZE - 1; i++)
-            adj43[i] = (i + 1) - pow(0.5 * (pow43[i] + pow43[i + 1]), 0.75);
-        adj43[i] = 0.5;
-#endif
-        for (i = 0; i < Q_MAX; i++)
-            ipow20[i] = pow(2.0, (double) (i - GLOBAL_GAIN_UNITY) * -0.1875);
-        for (i = 0; i <= Q_MAX + Q_MAX2; i++)
-            pow20[i] = pow(2.0, (double) (i - GLOBAL_GAIN_UNITY - Q_MAX2) * 0.25);
+        if (!shared_tables_ready(&quantize_tables_flag)) {
+            quantize_tables_init();
+            shared_tables_set_ready(&quantize_tables_flag);
+        }
 
         huffman_init(gfc);
         init_xrpow_core_init(gfc);

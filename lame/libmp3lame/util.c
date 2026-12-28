@@ -30,6 +30,7 @@
 #include "machine.h"
 #include "encoder.h"
 #include "util.h"
+#include "shared_tables.h"
 #include "tables.h"
 
 #if defined(__FreeBSD__) && !defined(__alpha__)
@@ -1428,7 +1429,11 @@ disable_FPE(void)
 #define LOG2_SIZE       (512)
 #define LOG2_SIZE_L2    (9)
 
+/** \internal \brief log2(x) for 1 <= x <= 2, shared by all encoders, see shared_tables.h. */
 static ieee754_float32_t log_table[LOG2_SIZE + 1];
+
+/** \internal \brief The flag of #log_table. */
+static shared_tables_flag_t log_table_flag;
 
 
 
@@ -1436,16 +1441,15 @@ void
 init_log_table(void)
 {
     int     j;
-    static int init = 0;
 
     /* Range for log2(x) over [1,2[ is [0,1[ */
     assert((1 << LOG2_SIZE_L2) == LOG2_SIZE);
 
-    if (!init) {
+    if (!shared_tables_ready(&log_table_flag)) {
         for (j = 0; j < LOG2_SIZE + 1; j++)
             log_table[j] = log(1.0f + j / (ieee754_float32_t) LOG2_SIZE) / log(2.0f);
+        shared_tables_set_ready(&log_table_flag);
     }
-    init = 1;
 }
 
 
