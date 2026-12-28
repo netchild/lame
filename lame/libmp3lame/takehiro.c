@@ -1409,7 +1409,6 @@ divide_last_region(lame_internal_flags const *gfc, gr_huffman const *huffman2, g
 void
 best_huffman_divide(const lame_internal_flags * const gfc, gr_info * const gi)
 {
-    SessionConfig_t const *const cfg = &gfc->cfg;
     int     i, a1, a2;
     gr_huffman huffman2;
     int const *const ix = gi->quant.l3_enc;
@@ -1418,12 +1417,6 @@ best_huffman_divide(const lame_internal_flags * const gfc, gr_info * const gi)
     region_search_t rs;
     int     r01_bits[REGION_COUNT_SUMS];
     int     r0_count[REGION_COUNT_SUMS];
-
-
-    /* SHORT BLOCK stuff fails for MPEG2 */
-    if (gi->granule.block_type == SHORT_TYPE && cfg->mode_gr == 1)
-        return;
-
 
     huffman2 = gi->huffman;
     if (gi->granule.block_type == NORM_TYPE) {
@@ -1471,7 +1464,11 @@ best_huffman_divide(const lame_internal_flags * const gfc, gr_info * const gi)
     else {
         /* Count the number of bits necessary to code the bigvalues region. */
         huffman2.part2_3_length = a1;
-        a1 = gfc->scalefac_band.l[SWITCHED_REGION0_COUNT + 1];
+        /* region 1 of a short block starts at scalefactor band 3 */
+        if (gi->granule.block_type == SHORT_TYPE)
+            a1 = 3 * gfc->scalefac_band.s[3];
+        else
+            a1 = l[SWITCHED_REGION0_COUNT + 1];
         if (a1 > i) {
             a1 = i;
         }
