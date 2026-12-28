@@ -45,6 +45,15 @@
 			        SSE2 and about a fifth with AVX2. An encode takes
 			        about 3 to 5 percent less time on our test machine,
 			        with either of them.</span></li>
+			    <li><span class="speed">The search for the best Huffman coding of a granule
+			        adds up the code lengths once instead of counting
+			        every region again. This alone saves 4 to 9 percent
+			        of the encoding time on our test machine. The
+			        complete search, described under Quality, would
+			        alone take 65 to 290 percent more time. Both
+			        together save 1 to 8 percent. These figures are for
+			        GCC. With MSVC, both together take between 6 percent
+			        less and 5 percent more time.</span></li>
 			</ul>
 		    </li>
 		    <li><b>Quality</b>
@@ -63,6 +72,12 @@
 			        band flat within 0.5 dB, and nothing audible folds
 			        back. Requested in feature ticket
 			        <i class="ticket">[ #25 ]</i>.</span></li>
+			    <li><span class="quality">The Huffman coding of a granule is
+			        now the smallest one that the format allows. LAME tries every division into
+			        regions and every table, also for short blocks at sample
+			        rates of 24 kHz and below. VBR files get about 0.1 to
+			        0.2 percent smaller. CBR and ABR
+			        have more bits left for the music.</span></li>
 			    <li><span class="quality">The presets for speech and for
 			        radio filter the sound like the channel they are
 			        named after. The speech presets remove the bass,

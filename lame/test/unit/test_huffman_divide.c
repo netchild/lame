@@ -16,8 +16,8 @@
  *   - The bits it promises are the bits that the chosen regions and tables
  *     need. The test counts them pair by pair, with the region edges that the
  *     bitstream writer uses.
- *   - The result is the one of a plain reference search, which counts each
- *     region from the start.
+ *   - No other division needs fewer bits. A reference search tries every
+ *     division that the format allows.
  *
  * The test calls internal symbols, so it links the static archive.
  */
@@ -210,86 +210,92 @@ count_granule(lame_internal_flags const *gfc, gr_info const *gi)
     return bits;
 }
 
+/** @brief The bits of the pairs up to each pair, per table; more than LARGE_BITS if it cannot code them. */
+static int sums[32][SAMPLES_PER_GRANULE / 2 + 1];
+
 /**
- * @brief The least bits of regions 0 and 1.
+ * @brief Fills #sums: a pair that a table cannot code adds LARGE_BITS.
+ * @param ix  the quantized values.
+ */
+static void
+reference_sums(int const *ix)
+{
+    int     t, i;
+
+    for (t = 1; t < 32; t++) {
+        struct huffcodetab const *const h = &ht[t];
+
+        for (i = 0; i < SAMPLES_PER_GRANULE; i += 2) {
+            int const max = t > 15 ? 15 + (int) h->linmax : (int) h->xlen - 1;
+            int const fits = h->table != NULL && ix[i] <= max && ix[i + 1] <= max;
+
+            sums[t][i / 2 + 1] = sums[t][i / 2]
+                + (fits ? count_pairs(ix, i, i + 2, (unsigned int) t) : LARGE_BITS);
+        }
+    }
+}
+
+/**
+ * @brief The least bits of a region: every table of the standard is tried.
+ * @param ix  the quantized values.
+ * @param begin  the first value.
+ * @param end  one past the last value.
+ * @return the bits, LARGE_BITS if no table can code the values.
+ */
+static int
+reference_region(int const *ix, int begin, int end)
+{
+    int     t, i, best = LARGE_BITS;
+
+    for (i = begin; i < end && ix[i] == 0; i++);
+    if (i >= end)
+        return 0;
+    for (t = 1; t < 32; t++) {
+        /* a sum over the whole granule stays far below the largest int */
+        int const bits = sums[t][end / 2] - sums[t][begin / 2];
+
+        best = Min(best, bits);
+    }
+    return best;
+}
+
+/**
+ * @brief The least bits of the big values, over every division that the side information can hold.
  * @param gfc  the encoder.
  * @param ix  the quantized values.
- * @param r2  the band edge at which region 1 ends.
- * @param r0_count  receives their region0_count.
+ * @param block_type  the block type.
+ * @param bigv  one past the last of the big values.
  * @return the bits.
  */
 static int
-reference_first_regions(lame_internal_flags const *gfc, int const *ix, int r2, int *r0_count)
+reference_big_values(lame_internal_flags const *gfc, int const *ix, int block_type, int bigv)
 {
     int const *const l = gfc->scalefac_band.l;
-    int     r0, best = LARGE_BITS;
+    int     r0, r1, best = LARGE_BITS;
 
-    for (r0 = 0; r0 < REGION0_COUNT_LIMIT && r0 <= r2 - 2; r0++) {
-        int     bits = 0;
+    if (block_type != NORM_TYPE) {
+        int const edge = Min(bigv, block_type == SHORT_TYPE ? 3 * gfc->scalefac_band.s[3] : l[8]);
 
-        if (r2 - 2 - r0 >= REGION1_COUNT_LIMIT)
-            continue;
-        (void) gfc->choose_table(ix, ix + l[r0 + 1], &bits);
-        (void) gfc->choose_table(ix + l[r0 + 1], ix + l[r2], &bits);
-        if (best > bits) {
-            best = bits;
-            *r0_count = r0;
+        return reference_region(ix, 0, edge) + reference_region(ix, edge, bigv);
+    }
+    for (r0 = 0; r0 < 16; r0++) {
+        int const a1 = Min(l[r0 + 1], bigv);
+        int const bits0 = reference_region(ix, 0, a1);
+
+        for (r1 = 0; r1 < 8 && r0 + r1 + 2 <= SBMAX_l; r1++) {
+            int const a2 = Min(l[r0 + r1 + 2], bigv);
+
+            best = Min(best, bits0 + reference_region(ix, a1, a2) + reference_region(ix, a2, bigv));
         }
     }
     return best;
 }
 
 /**
- * @brief Tries every start of region 2 with one count1 region.
- * @param gfc  the encoder.
- * @param ix  the quantized values.
- * @param trial  the granule with that count1 region.
- * @param limit  one past the last value that region 2 can start at.
- * @param best  the best division so far; it changes if one is better.
- */
-static void
-reference_last_region(lame_internal_flags const *gfc, int const *ix, gr_huffman const *trial,
-                      int limit, gr_huffman * best)
-{
-    int const *const l = gfc->scalefac_band.l;
-    int     r2;
-
-    for (r2 = 2; r2 <= SBMAX_l && l[r2] < trial->big_values; r2++) {
-        int     r0 = 0;
-        int     bits = trial->count1bits;
-
-        bits += l[r2] < limit ? reference_first_regions(gfc, ix, r2, &r0) : LARGE_BITS;
-        if (best->part2_3_length <= bits)
-            break;
-        (void) gfc->choose_table(ix + l[r2], ix + trial->big_values, &bits);
-        if (best->part2_3_length <= bits)
-            continue;
-        *best = *trial;
-        best->part2_3_length = bits;
-        best->region0_count = r0;
-        best->region1_count = r2 - 2 - r0;
-        bits = 0;
-        best->table_select[0] = gfc->choose_table(ix, ix + l[r0 + 1], &bits);
-        best->table_select[1] = gfc->choose_table(ix + l[r0 + 1], ix + l[r2], &bits);
-        best->table_select[2] = gfc->choose_table(ix + l[r2], ix + trial->big_values, &bits);
-    }
-}
-
-/**
- * @brief Whether the search does anything for a block type.
- * @param gfc  the encoder.
- * @param block_type  the block type.
- * @return 1 if it does, else 0.
- */
-static int
-search_runs(lame_internal_flags const *gfc, int block_type)
-{
-    (void) gfc;
-    return block_type == NORM_TYPE;
-}
-
-/**
- * @brief Compares the result for a long block with the one of the reference search.
+ * @brief Checks that no division of the granule needs fewer bits.
+ *
+ * The reference tries every start of the count1 region, every pair of region
+ * counts and every table.
  * @param gfc  the encoder.
  * @param gi  the granule after the search.
  * @param start  the granule before it.
@@ -298,28 +304,25 @@ static void
 check_against_reference(lame_internal_flags const *gfc, gr_info const *gi, gr_info const *start)
 {
     int const *const ix = start->quant.l3_enc;
-    int const bigv = start->huffman.big_values;
-    gr_huffman best = start->huffman;
-    gr_huffman trial = start->huffman;
+    int     b, end = SAMPLES_PER_GRANULE;
+    int     best = LARGE_BITS;
 
-    if (gi->granule.block_type != NORM_TYPE)
-        return;
-    reference_last_region(gfc, ix, &trial, bigv, &best);
-    if (bigv > 0 && ix[bigv - 1] <= 1 && ix[bigv - 2] <= 1
-        && best.count1 + 2 <= SAMPLES_PER_GRANULE) {
-        int     bits[2], k;
+    while (end > 0 && (ix[end - 1] | ix[end - 2]) == 0)
+        end -= 2;
+    reference_sums(ix);
+    for (b = end; b >= 0; b -= 2) {
+        int const count1 = b + (end - b + 3) / 4 * 4;
 
-        /* start the count1 region one pair earlier */
-        trial = best;
-        trial.count1 += 2;
-        trial.big_values -= 2;
-        for (k = 0; k < 2; k++)
-            bits[k] = count_quadruples(ix, trial.big_values, trial.count1, k);
-        trial.count1table_select = bits[0] > bits[1];
-        trial.count1bits = Min(bits[0], bits[1]);
-        reference_last_region(gfc, ix, &trial, bigv, &best);
+        if (b < end && (ix[b] > 1 || ix[b + 1] > 1))
+            break;
+        if (count1 <= SAMPLES_PER_GRANULE) {
+            int const quads = Min(count_quadruples(ix, b, count1, 0),
+                                  count_quadruples(ix, b, count1, 1));
+
+            best = Min(best, quads + reference_big_values(gfc, ix, gi->granule.block_type, b));
+        }
     }
-    assert_memory_equal(&gi->huffman, &best, sizeof(best));
+    assert_int_equal(gi->huffman.part2_3_length, best);
 }
 
 /**
@@ -353,7 +356,7 @@ check_granules(lame_internal_flags const *gfc, int block_type)
         smaller += gi->huffman.part2_3_length < start->huffman.part2_3_length;
     }
     /* a search that never finds anything has not been tested */
-    assert_true(smaller > GRANULES / 20 || !search_runs(gfc, block_type));
+    assert_true(smaller > GRANULES / 20);
     free(start);
     free(gi);
 }

@@ -845,6 +845,23 @@ choose_table_neon(const int *ix, const int *const end, int *const _s)
 
 
 
+/**
+ * \internal
+ * \brief The end of region 0 in a granule of short blocks, or of a block at a
+ *        switch between long and short. The format fixes it.
+ * \param gfc         the encoder.
+ * \param block_type  the block type of the granule, not NORM_TYPE.
+ * \return the first value after region 0.
+ */
+static int
+switched_region_edge(lame_internal_flags const *gfc, int block_type)
+{
+    if (block_type == SHORT_TYPE)
+        return 3 * gfc->scalefac_band.s[3];
+    return gfc->scalefac_band.l[SWITCHED_REGION0_COUNT + 1];
+}
+
+
 /*************************************************************************/
 /*	      count_bit							 */
 /*************************************************************************/
@@ -898,7 +915,7 @@ noquant_count_bits(lame_internal_flags const *const gfc,
         return bits;
 
     if (gi->granule.block_type == SHORT_TYPE) {
-        a1 = 3 * gfc->scalefac_band.s[3];
+        a1 = switched_region_edge(gfc, gi->granule.block_type);
         if (a1 > gi->huffman.big_values)
             a1 = gi->huffman.big_values;
         a2 = gi->huffman.big_values;
@@ -920,7 +937,7 @@ noquant_count_bits(lame_internal_flags const *const gfc,
         gi->huffman.region0_count = SWITCHED_REGION0_COUNT;
         /*gi->region1_count = SBPSY_l - 7 - 1; */
         gi->huffman.region1_count = SBMAX_l - 1 - SWITCHED_REGION0_COUNT - 1;
-        a1 = gfc->scalefac_band.l[SWITCHED_REGION0_COUNT + 1];
+        a1 = switched_region_edge(gfc, gi->granule.block_type);
         a2 = i;
         if (a1 > a2) {
             a1 = a2;
@@ -1036,7 +1053,7 @@ static const int linbits_max[] = { 1, 3, 7, 15, 31, 63, 127, 255, 511, 1023, 204
 typedef struct {
     int16_t len[(ESC_VALUE + 1) * (ESC_VALUE + 1)][SUM_COLS]; /**< the code lengths of a pair */
     int16_t linbits[MAX_CLASSES][SUM_COLS]; /**< the linbits of a column, per class */
-    int16_t unfit[MAX_CLASSES][SUM_COLS];   /**< 0, or TABLE_UNFIT if the search does not use it */
+    int16_t unfit[MAX_CLASSES][SUM_COLS];   /**< 0, or TABLE_UNFIT if it cannot code them */
     unsigned char esc16[MAX_CLASSES];       /**< the table of SUM_COL_ESC16, per class */
     unsigned char esc24[MAX_CLASSES];       /**< the table of SUM_COL_ESC24, per class */
 } region_tables_t;
@@ -1104,22 +1121,19 @@ max_class(int max)
 
 /**
  * \internal
- * \brief Whether choose_table() counts a table for a region.
+ * \brief Whether a table can code a region.
  * \param t    the column.
  * \param max  the largest value of the region.
- * \return 1 if it does, else 0.
+ * \return 1 if it can, else 0.
  */
 static int
-is_candidate(int t, int max)
+can_code(int t, int max)
 {
-    int     first;
-
-    if (max > ESC_VALUE)
-        return t == SUM_COL_ESC16 || t == SUM_COL_ESC24;
-    if (max == 0)
+    if (t == SUM_COL_LARGE)
         return 0;
-    first = huf_tbl_noESC[max - 1];
-    return first <= t && t <= first + (max > 3 ? 2 : max > 1);
+    if (t == SUM_COL_ESC16 || t == SUM_COL_ESC24)
+        return 1;
+    return max < (int) ht[t].xlen;
 }
 
 
@@ -1165,7 +1179,7 @@ region_tables_init(void)
         for (t = 0; t < SUM_COLS; t++) {
             rt->linbits[c][t] = (int16_t) (t == SUM_COL_ESC16 ? ht[t16].xlen
                                            : t == SUM_COL_ESC24 ? ht[t24].xlen : 0);
-            rt->unfit[c][t] = is_candidate(t, max) ? 0 : TABLE_UNFIT;
+            rt->unfit[c][t] = can_code(t, max) ? 0 : TABLE_UNFIT;
         }
     }
 }
@@ -1236,7 +1250,7 @@ region_bits(region_sums_t const *sums, int begin, int end, int c)
  * \internal
  * \brief The table that region_bits() found the bits of.
  *
- * If two tables need the same bits, it is the one choose_table() takes.
+ * If two tables need the same bits, it is the one with the lower number.
  *
  * \param sums   the code length sums.
  * \param begin  the first value of the region.
@@ -1348,59 +1362,139 @@ divide_first_regions(lame_internal_flags const *gfc, region_search_t const *rs, 
 
 /**
  * \internal
- * \brief Look for a start of region 2 that makes the granule smaller.
+ * \brief Marks a table that no start of the last region can use.
  *
- * big_values can be one pair less than when the maxima were taken. They still
- * hold then: the pair before the last one has a value above 1.
- *
- * \param gfc       the encoder.
- * \param huffman2  the count1 region to use.
- * \param gi        the granule; it changes if the search finds fewer bits.
- * \param rs        the sums and the maxima of the bands.
- * \param r01_bits  the bits of regions 0 and 1, from divide_first_regions().
- * \param r0_count  their region0_count.
+ * A granule needs at most 13536 bits: 47 per pair, of which the code is 21. The
+ * value is above that, and adding a sum of code lengths still fits into an
+ * int16_t.
+ */
+#define NO_START 20000
+
+
+/**
+ * \internal
+ * \brief Forget all starts of the last region.
+ * \param least  the least costs, see add_start().
  */
 static void
-divide_last_region(lame_internal_flags const *gfc, gr_huffman const *huffman2, gr_info * gi,
-                   region_search_t const *rs, int const r01_bits[REGION_COUNT_SUMS],
-                   int const r0_count[REGION_COUNT_SUMS])
+forget_starts(int16_t least[SUM_COLS])
 {
-    int const *const l = gfc->scalefac_band.l;
-    int const bigv = huffman2->big_values;
-    int     max2[SBMAX_l + 1]; /* the largest value from a band to big_values */
-    int     bands, max = 0, r2, found = 0;
+    int     t;
 
-    for (bands = 0; bands < SBMAX_l && l[bands] < bigv; bands++);
-    for (r2 = bands - 1; r2 >= 0; r2--)
-        max2[r2] = max = Max(max, rs->band_max[r2]);
+    for (t = 0; t < SUM_COLS; t++)
+        least[t] = NO_START;
+}
 
-    for (r2 = 2; r2 < bands; r2++) {
-        int     bits = r01_bits[r2 - 2] + huffman2->count1bits;
 
-        if (gi->huffman.part2_3_length <= bits)
-            break;
-        bits += region_bits(&rs->sums, l[r2], bigv, max_class(max2[r2]));
-        if (gi->huffman.part2_3_length <= bits)
-            continue;
-        gi->huffman = *huffman2;
-        gi->huffman.part2_3_length = bits;
-        found = r2;
-    }
-    if (found) {
-        gi->huffman.region0_count = r0_count[found - 2];
-        gi->huffman.region1_count = found - 2 - gi->huffman.region0_count;
-        set_region_tables(gfc, &rs->sums, gi, l[gi->huffman.region0_count + 1], l[found]);
+/**
+ * \internal
+ * \brief Let the last region start at a band edge.
+ *
+ * With table t, a last region from a to b costs before(a) + sum(b) - sum(a)
+ * bits. The best a does not depend on b, so it is enough to keep the least
+ * before(a) - sum(a) of each table.
+ *
+ * \param sums    the code length sums.
+ * \param begin   the first value of the region.
+ * \param before  the bits of the regions before it.
+ * \param c       the class of the largest value of the region.
+ * \param large   how many of its values need linbits.
+ * \param least   the least cost per table; it changes if this start is better.
+ */
+inline static void
+add_start(region_sums_t const *sums, int begin, int before, int c, int large,
+          int16_t least[SUM_COLS])
+{
+    int16_t const *const a = sums->at[begin / 2];
+    int16_t const *const linbits = region_tables.linbits[c];
+    int16_t const *const unfit = region_tables.unfit[c];
+    int     t;
+
+    for (t = 0; t < SUM_COLS; t++) {
+        int16_t const cost =
+            (int16_t) (unfit[t] ? NO_START : before - a[t] + large * linbits[t]);
+
+        least[t] = cost < least[t] ? cost : least[t];
     }
 }
 
 
 /**
  * \internal
- * \brief Look for a division of a granule into Huffman regions that needs
- *        fewer bits.
+ * \brief The least bits of the big values, if they end at a given value.
+ * \param sums   the code length sums.
+ * \param end    one past the last of the big values.
+ * \param least  the least costs, see add_start().
+ * \return the bits, NO_START or more if there is no such division.
+ */
+inline static int
+last_region_bits(region_sums_t const *sums, int end, int16_t const least[SUM_COLS])
+{
+    int16_t const *const b = sums->at[end / 2];
+    int16_t best = TABLE_UNFIT;
+    int     t;
+
+    for (t = 0; t < SUM_COLS; t++) {
+        int16_t const bits = (int16_t) (least[t] + b[t]);
+
+        best = bits < best ? bits : best;
+    }
+    return best;
+}
+
+
+/**
+ * \internal
+ * \brief Add up the bits of the quadruples from the end down.
+ *
+ * The count1 region can start at every pair, so there are two ways to group
+ * the pairs into quadruples. The last quadruple can end one pair after the
+ * last value that is not 0.
+ *
+ * \param ix      the quantized values.
+ * \param lowest  the first value of the range where no value is above 1.
+ * \param end     one past the last value that is not 0, rounded up to a pair.
+ * \param bits    receives the bits, per pair at which the region starts.
+ * \param table   receives the count1 table that needs them.
+ */
+static void
+sum_quadruples(int const *ix, int lowest, int end, int bits[SAMPLES_PER_GRANULE / 2 + 1],
+               unsigned char table[SAMPLES_PER_GRANULE / 2 + 1])
+{
+    int     sum[2][2] = { {0, 0}, {0, 0} };
+    int     i;
+
+    bits[end / 2] = 0;
+    table[end / 2] = 0;
+    for (i = end - 2; i >= lowest; i -= 2) {
+        int const group = (end - i) / 2 % 2;
+        int     p = (ix[i] * 2 + ix[i + 1]) * 4;
+
+        if (group == 1 && end == SAMPLES_PER_GRANULE) {
+            /* the last quadruple would not fit into the granule */
+            bits[i / 2] = LARGE_BITS;
+            table[i / 2] = 0;
+            continue;
+        }
+        if (i + 2 < end)
+            p += ix[i + 2] * 2 + ix[i + 3];
+        sum[group][0] += t32l[p];
+        sum[group][1] += t33l[p];
+        table[i / 2] = sum[group][0] > sum[group][1];
+        bits[i / 2] = sum[group][table[i / 2]];
+    }
+}
+
+
+/**
+ * \internal
+ * \brief Find the division of a granule into Huffman regions that needs the
+ *        fewest bits.
  *
  * It adds up the code lengths once, for all tables. The bits of a region are
- * then the difference between two sums.
+ * then the difference between two sums. The search covers every division that
+ * the format allows: every start of the count1 region, every edge of the
+ * regions, and every table that can code the values.
  *
  * \param gfc  the encoder.
  * \param gi   the granule, as noquant_count_bits() left it. The quantized
@@ -1409,80 +1503,130 @@ divide_last_region(lame_internal_flags const *gfc, gr_huffman const *huffman2, g
 void
 best_huffman_divide(const lame_internal_flags * const gfc, gr_info * const gi)
 {
-    int     i, a1, a2;
-    gr_huffman huffman2;
     int const *const ix = gi->quant.l3_enc;
     int const *const l = gfc->scalefac_band.l;
-
+    int const end = gi->huffman.count1;
     region_search_t rs;
     int     r01_bits[REGION_COUNT_SUMS];
     int     r0_count[REGION_COUNT_SUMS];
+    int     quad_bits[SAMPLES_PER_GRANULE / 2 + 1];
+    unsigned char quad_table[SAMPLES_PER_GRANULE / 2 + 1];
+    int     start[SBMAX_l];     /* where the last region can start */
+    int     before[SBMAX_l];    /* the bits of the regions before it */
+    int16_t least[SUM_COLS];
+    int     starts, lowest, k, b, max, bigv = -1;
+    int     best = gi->huffman.part2_3_length;
+    int     zeros = LARGE_BITS; /* the bits before a last region of zeros */
+    int     begin1, begin2;
 
-    huffman2 = gi->huffman;
+    if (end == 0)
+        return;
+    lowest = gi->huffman.big_values;
+    while (lowest > 0 && (unsigned int) (ix[lowest - 1] | ix[lowest - 2]) <= 1)
+        lowest -= 2;
+    sum_quadruples(ix, lowest, end, quad_bits, quad_table);
+    sum_code_lengths(ix, end, &rs.sums);
+
     if (gi->granule.block_type == NORM_TYPE) {
-        int const bigv = huffman2.big_values;
-
-        sum_code_lengths(ix, bigv, &rs.sums);
-        for (i = 0; i < SBMAX_l && l[i] < bigv; i++)
-            rs.band_max[i] = gfc->ix_max(ix + l[i], ix + Min(l[i + 1], bigv));
-        divide_first_regions(gfc, &rs, bigv, r01_bits, r0_count);
-        divide_last_region(gfc, &huffman2, gi, &rs, r01_bits, r0_count);
-    }
-
-    i = huffman2.big_values;
-    if (i == 0 || (unsigned int) (ix[i - 2] | ix[i - 1]) > 1)
-        return;
-
-    i = gi->huffman.count1 + 2;
-    if (i > SAMPLES_PER_GRANULE)
-        return;
-
-    /* Determines the number of bits to encode the quadruples. */
-    huffman2 = gi->huffman;
-    huffman2.count1 = i;
-    a1 = a2 = 0;
-
-    assert(i <= SAMPLES_PER_GRANULE);
-
-    for (; i > huffman2.big_values; i -= 4) {
-        int const p = ((ix[i - 4] * 2 + ix[i - 3]) * 2 + ix[i - 2]) * 2 + ix[i - 1];
-        a1 += t32l[p];
-        a2 += t33l[p];
-    }
-    huffman2.big_values = i;
-
-    huffman2.count1table_select = 0;
-    if (a1 > a2) {
-        a1 = a2;
-        huffman2.count1table_select = 1;
-    }
-
-    huffman2.count1bits = a1;
-
-    if (gi->granule.block_type == NORM_TYPE)
-        divide_last_region(gfc, &huffman2, gi, &rs, r01_bits, r0_count);
-    else {
-        /* Count the number of bits necessary to code the bigvalues region. */
-        huffman2.part2_3_length = a1;
-        /* region 1 of a short block starts at scalefactor band 3 */
-        if (gi->granule.block_type == SHORT_TYPE)
-            a1 = 3 * gfc->scalefac_band.s[3];
-        else
-            a1 = l[SWITCHED_REGION0_COUNT + 1];
-        if (a1 > i) {
-            a1 = i;
+        for (starts = 0; starts < SBMAX_l && l[starts] < end; starts++) {
+            start[starts] = l[starts];
+            rs.band_max[starts] = gfc->ix_max(ix + l[starts], ix + Min(l[starts + 1], end));
         }
-        if (a1 > 0)
-            huffman2.table_select[0] =
-                gfc->choose_table(ix, ix + a1,
-                                  (int *) &huffman2.part2_3_length);
-        if (i > a1)
-            huffman2.table_select[1] =
-                gfc->choose_table(ix + a1, ix + i,
-                                  (int *) &huffman2.part2_3_length);
-        if (gi->huffman.part2_3_length > huffman2.part2_3_length)
-            gi->huffman = huffman2;
+        divide_first_regions(gfc, &rs, end, r01_bits, r0_count);
+        /* If the last region starts at band edge 0 or 1, it is region 0 or 1.
+           From edge 2 on it is region 2: three regions are never worse. */
+        before[0] = 0;
+        if (starts > 1)
+            before[1] = region_bits(&rs.sums, 0, l[1], max_class(rs.band_max[0]));
+        for (k = 2; k < starts; k++)
+            before[k] = r01_bits[k - 2];
     }
+    else {
+        /* two regions, and the format fixes their edge */
+        int const edge = switched_region_edge(gfc, gi->granule.block_type);
+
+        starts = 1;
+        start[0] = 0;
+        before[0] = 0;
+        rs.band_max[0] = gfc->ix_max(ix, ix + Min(edge, end));
+        if (edge < end) {
+            starts = 2;
+            start[1] = edge;
+            before[1] = region_bits(&rs.sums, 0, edge, max_class(rs.band_max[0]));
+            rs.band_max[1] = gfc->ix_max(ix + edge, ix + end);
+        }
+    }
+
+    /* the starts at which the last region has a value above 1 */
+    forget_starts(least);
+    for (k = 0; k < starts && start[k] < lowest; k++);
+    max = 0;
+    for (b = k - 1; b >= 0; b--) {
+        max = Max(max, rs.band_max[b]);
+        if (gi->granule.block_type == NORM_TYPE || b == k - 1)
+            add_start(&rs.sums, start[b], before[b], max_class(max),
+                      rs.sums.at[lowest / 2][SUM_COL_LARGE]
+                      - rs.sums.at[start[b] / 2][SUM_COL_LARGE], least);
+    }
+
+    /* try every start of the count1 region */
+    for (b = lowest; b <= end; b += 2) {
+        int     bits;
+
+        if (b > lowest && (ix[b - 2] | ix[b - 1]))
+            zeros = LARGE_BITS;
+        bits = b == 0 ? 0 : Min(last_region_bits(&rs.sums, b, least), zeros);
+        bits += quad_bits[b / 2];
+        if (bits < best) {
+            best = bits;
+            bigv = b;
+        }
+        if (k < starts && start[k] == b) {
+            if (gi->granule.block_type != NORM_TYPE)
+                forget_starts(least);
+            add_start(&rs.sums, b, before[k], 1, 0, least);
+            zeros = Min(zeros, before[k]);
+            k++;
+        }
+    }
+    if (bigv < 0)
+        return;
+
+    gi->huffman.part2_3_length = best;
+    gi->huffman.big_values = bigv;
+    gi->huffman.count1 = bigv + ((end - bigv + 3) & ~3);
+    gi->huffman.count1bits = quad_bits[bigv / 2];
+    gi->huffman.count1table_select = quad_table[bigv / 2];
+    if (bigv == 0)
+        return;
+
+    if (gi->granule.block_type == NORM_TYPE) {
+        /* find the start of the last region again */
+        best -= quad_bits[bigv / 2];
+        max = 0;
+        b = bigv;
+        for (k = starts - 1; k > 0; k--) {
+            if (start[k] >= bigv)
+                continue;
+            max = Max(max, gfc->ix_max(ix + start[k], ix + b));
+            b = start[k];
+            if (before[k] + region_bits(&rs.sums, b, bigv, max_class(max)) == best)
+                break;
+        }
+        assert(k >= 2 || bigv <= l[2]);
+        gi->huffman.region0_count = k < 2 ? 1 - k : r0_count[k - 2];
+        gi->huffman.region1_count = k < 2 ? 0 : k - 2 - r0_count[k - 2];
+        begin1 = l[gi->huffman.region0_count + 1];
+        begin2 = l[gi->huffman.region0_count + gi->huffman.region1_count + 2];
+    }
+    else {
+        /* noquant_count_bits() leaves these alone if it finds no big values */
+        gi->huffman.region0_count = SWITCHED_REGION0_COUNT;
+        gi->huffman.region1_count = SBMAX_l - 1 - SWITCHED_REGION0_COUNT - 1;
+        begin1 = switched_region_edge(gfc, gi->granule.block_type);
+        begin2 = bigv;
+    }
+    set_region_tables(gfc, &rs.sums, gi, begin1, begin2);
 }
 
 static const int slen1_n[16] = { 1, 1, 1, 1, 8, 2, 2, 2, 4, 4, 4, 8, 8, 8, 16, 16 };
