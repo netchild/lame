@@ -1094,25 +1094,6 @@ vbrpsy_attack_detection(lame_internal_flags * gfc, const sample_t * const buffer
 
 
 /**
- * \brief Move the short-block spreading state on by one granule, when the
- *        short-block masking of the granule was not computed.
- */
-static void
-vbrpsy_skip_masking_s(lame_internal_flags * gfc, int chn, int sblock)
-{
-    if (sblock == 0) {
-        FLOAT  *nbs2 = &gfc->sv_psy.nb_s2[chn][0];
-        FLOAT  *nbs1 = &gfc->sv_psy.nb_s1[chn][0];
-        int const n = gfc->cd_psy->s.npart;
-        int     b;
-        for (b = 0; b < n; b++) {
-            nbs2[b] = nbs1[b];
-        }
-    }
-}
-
-
-/**
  * \internal
  * \brief Applies the two limits to the masking threshold of a partition.
  *
@@ -1170,9 +1151,8 @@ bound_threshold(FLOAT thr, FLOAT max, FLOAT minval, FLOAT avg_mask, FLOAT maskin
  */
 static void
 vbrpsy_compute_masking_s(lame_internal_flags * gfc, const FLOAT(*fftenergy_s)[HBLKSIZE_s],
-                         FLOAT * eb, FLOAT * thr, int chn, int sblock)
+                         FLOAT * eb, FLOAT * thr, int sblock)
 {
-    PsyStateVar_t *const psv = &gfc->sv_psy;
     PsyConst_CB2SB_t const *const gds = &gfc->cd_psy->s;
     FLOAT   max[CBANDS], avg[CBANDS];
     int     j, b;
@@ -1205,10 +1185,7 @@ vbrpsy_compute_masking_s(lame_internal_flags * gfc, const FLOAT(*fftenergy_s)[HB
         dd = (1 + 2 * dd) / (2 * dd_n);
         avg_mask = tab[dd] * 0.5f;
         ecb *= avg_mask;
-        thr[b] = ecb;
-        psv->nb_s2[chn][b] = psv->nb_s1[chn][b];
-        psv->nb_s1[chn][b] = ecb;
-        thr[b] = bound_threshold(thr[b], max[b], gds->minval[b], avg_mask, masking_lower, eb[b]);
+        thr[b] = bound_threshold(ecb, max[b], gds->minval[b], avg_mask, masking_lower, eb[b]);
 
         assert(thr[b] >= 0);
     }
@@ -1676,15 +1653,11 @@ L3psycho_anal_vbr(lame_internal_flags * gfc,
         for (sblock = 0; sblock < 3; sblock++) {
             for (chn = 0; chn < n_chn_psy; ++chn) {
                 int const ch01 = chn & 0x01;
-                if (uselongblock[ch01] && !force_short_block_calc) {
-                    vbrpsy_skip_masking_s(gfc, chn, sblock);
-                }
-                else {
+                if (!uselongblock[ch01] || force_short_block_calc) {
                     /* compute masking thresholds for short blocks */
                     wsamp_s = wsamp_S + ch01;
                     vbrpsy_compute_fft_s(gfc, buffer, chn, sblock, fftenergy_s, wsamp_s);
-                    vbrpsy_compute_masking_s(gfc, const_fftenergy_s, eb[chn], thr[chn], chn,
-                                             sblock);
+                    vbrpsy_compute_masking_s(gfc, const_fftenergy_s, eb[chn], thr[chn], sblock);
                 }
             }
             if (cfg->mode == JOINT_STEREO) {
@@ -2076,7 +2049,6 @@ init_psy_history(PsyStateVar_t * psv)
         for (j = 0; j < CBANDS; ++j) {
             psv->nb_l1[i][j] = 1e20;
             psv->nb_l2[i][j] = 1e20;
-            psv->nb_s1[i][j] = psv->nb_s2[i][j] = 1.0;
         }
         for (sb = 0; sb < SBMAX_l; sb++) {
             psv->en[i].l[sb] = 1e20;
@@ -2306,14 +2278,9 @@ psymodel_init(lame_global_flags const *gfp)
                 gd->l.s3ind[b][1] = gd->l.npart - 1;
     }
 
-    /*  prepare for ATH auto adjustment:
-     *  we want to decrease the ATH by 12 dB per second
-     */
-#define  frame_duration ((double) SAMPLES_PER_GRANULE * cfg->mode_gr / sfreq)
-    gfc->ATH->decay = pow(10., -12. / 10. * frame_duration);
+    /*  prepare for ATH auto adjustment */
     gfc->ATH->adjust_factor = 0.01; /* minimum, for leading low loudness */
     gfc->ATH->adjust_limit = 1.0; /* on lead, allow adjust up to maximum */
-#undef  frame_duration
 
     assert(gd->l.bo[SBMAX_l - 1] <= gd->l.npart);
     assert(gd->s.bo[SBMAX_s - 1] <= gd->s.npart);

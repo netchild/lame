@@ -179,7 +179,6 @@ extern  "C" {
                                      of hearing adjustment occurs */
         FLOAT   adjust_factor; /* lowering based on peak volume, 1 = no lowering */
         FLOAT   adjust_limit; /* limit for dynamic ATH adjust */
-        FLOAT   decay;       /* determined to lower x dB each second */
         FLOAT   floor;       /* lowest ATH value */
         FLOAT   l[SBMAX_l];  /* ATH for sfbs in long blocks */
         FLOAT   s[SBMAX_s];  /* ATH for sfbs in short blocks */
@@ -256,7 +255,6 @@ extern  "C" {
     typedef struct {
 
         FLOAT   nb_l1[4][CBANDS], nb_l2[4][CBANDS];
-        FLOAT   nb_s1[4][CBANDS], nb_s2[4][CBANDS];
 
         III_psy_xmin thm[4];
         III_psy_xmin en[4];
