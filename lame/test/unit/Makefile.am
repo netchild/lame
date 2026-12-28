@@ -31,7 +31,7 @@ check_PROGRAMS = test_sanity test_get_audio_aiff test_get_audio_wav \
 	test_free_format test_encode_api test_resample_decision \
 	test_file_times test_decode_scale test_quantize_pe test_gain_analysis \
 	test_decoder_init_fail test_bitstream_reservoir test_lametag_room \
-	test_fft
+	test_fft test_huffman_divide
 
 # The vectorised routines exist only where the vector code was built, so there
 # is nothing to test otherwise.
@@ -525,6 +525,18 @@ test_huffman_tables_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
 	-I$(top_builddir)
 test_huffman_tables_LDFLAGS = -static
 test_huffman_tables_LDADD = $(CMOCKA_LIBS) \
+	$(top_builddir)/libmp3lame/libmp3lame.la \
+	-lm
+
+# best_huffman_divide() and the bit counting it starts from are internal, so
+# this links the static archive the way test_vector_ladder does.
+test_huffman_divide_SOURCES = test_huffman_divide.c
+test_huffman_divide_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
+	-I$(top_srcdir)/include \
+	-I$(top_srcdir)/libmp3lame \
+	-I$(top_builddir)
+test_huffman_divide_LDFLAGS = -static
+test_huffman_divide_LDADD = $(CMOCKA_LIBS) \
 	$(top_builddir)/libmp3lame/libmp3lame.la \
 	-lm
 

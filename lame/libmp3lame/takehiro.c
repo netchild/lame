@@ -34,6 +34,10 @@
 #include "quantize_pvt.h"
 #include "tables.h"
 
+#ifdef HAVE_C11_ATOMICS
+# include <stdatomic.h>
+#endif
+
 #if defined( HAVE_SSE2_INTRINSICS ) || defined( HAVE_NEON_INTRINSICS )
 #include "vector/lame_intrin.h"
 
@@ -801,6 +805,35 @@ choose_table_avx2(const int *ix, const int *const end, int *const _s)
     return choose_table_x(ix, end, _s, VECTOR_IMPL_AVX2);
 }
 #endif
+#if defined( HAVE_SSE2_INTRINSICS )
+/**
+ * \internal
+ * \brief ix_max_v() with the SSE2 routine.
+ * \param ix  the first value.
+ * \param end  one past the last value.
+ * \return the largest value.
+ */
+static int
+ix_max_sse2_v(const int *ix, const int *const end)
+{
+    return ix_max_v(ix, end, VECTOR_IMPL_SSE2);
+}
+#endif
+
+#if defined( HAVE_AVX2_INTRINSICS )
+/**
+ * \internal
+ * \brief ix_max_v() with the AVX2 routine.
+ * \param ix  the first value.
+ * \param end  one past the last value.
+ * \return the largest value.
+ */
+static int
+ix_max_avx2_v(const int *ix, const int *const end)
+{
+    return ix_max_v(ix, end, VECTOR_IMPL_AVX2);
+}
+#endif
 
 #if defined( HAVE_NEON_INTRINSICS )
 static int
@@ -972,85 +1005,407 @@ count_bits(lame_internal_flags const *const gfc,
 
 /**
  * \internal
+ * \brief The columns of the code length sums.
+ *
+ * A column has the number of the table whose code lengths it adds up. The
+ * standard has no tables 0, 4 and 14, so these columns hold something else.
+ */
+enum {
+    SUM_COLS = 16,
+    SUM_COL_LARGE = 0,   /**< the values that need linbits, not a code length */
+    SUM_COL_ESC24 = 4,   /**< tables 24 to 31, without the linbits */
+    SUM_COL_ESC16 = 14   /**< tables 16 to 23, without the linbits */
+};
+
+/** \internal \brief The largest value without linbits in tables 16 to 31, plus one. */
+#define ESC_VALUE 15
+
+/** \internal \brief The largest number that the linbits of each table class hold. */
+static const int linbits_max[] = { 1, 3, 7, 15, 31, 63, 127, 255, 511, 1023, 2047, 8191 };
+
+/** \internal \brief The classes of region maxima: 0 to 15, and one per entry of linbits_max. */
+#define MAX_CLASSES (ESC_VALUE + 1 + (int) dimension_of(linbits_max))
+
+/** \internal \brief Added to the cost of a table that cannot code a region. */
+#define TABLE_UNFIT 0x7fff
+
+/**
+ * \internal
+ * \brief The tables of the region search, shared by all encoders.
+ */
+typedef struct {
+    int16_t len[(ESC_VALUE + 1) * (ESC_VALUE + 1)][SUM_COLS]; /**< the code lengths of a pair */
+    int16_t linbits[MAX_CLASSES][SUM_COLS]; /**< the linbits of a column, per class */
+    int16_t unfit[MAX_CLASSES][SUM_COLS];   /**< 0, or TABLE_UNFIT if the search does not use it */
+    unsigned char esc16[MAX_CLASSES];       /**< the table of SUM_COL_ESC16, per class */
+    unsigned char esc24[MAX_CLASSES];       /**< the table of SUM_COL_ESC24, per class */
+} region_tables_t;
+
+/**
+ * \internal
+ * \brief The code length sums from the first value up to each pair.
+ *
+ * The longest code has 21 bits, so 16 bits hold the sum over a granule.
+ */
+typedef struct {
+    int16_t at[SAMPLES_PER_GRANULE / 2 + 1][SUM_COLS];
+} region_sums_t;
+
+/**
+ * \internal
+ * \brief The input of the region search: the sums, and the largest value of each band.
+ */
+typedef struct {
+    region_sums_t sums;
+    int     band_max[SBMAX_l];
+} region_search_t;
+
+/**
+ * \internal
+ * \brief The tables of the region search.
+ *
+ * huffman_init() fills them without a lock. As with the tables of the FFTs,
+ * this is a known and accepted race: every encoder writes the same values, and
+ * each element is written once, with its final value.
+ */
+static region_tables_t region_tables;
+
+#ifdef HAVE_C11_ATOMICS
+/**
+ * \internal
+ * \brief Not 0 when #region_tables is complete.
+ *
+ * It is stored with release and loaded with acquire order, so a thread that
+ * reads it as set also sees the complete tables.
+ */
+static atomic_int region_tables_ready;
+#endif
+
+
+/**
+ * \internal
+ * \brief The class of a region maximum: the regions with the same tables.
+ * \param max  the largest value of the region, IXMAX_VAL at most.
+ * \return the class, 0 for a region of zeros.
+ */
+inline static int
+max_class(int max)
+{
+    int     c = 0;
+
+    assert(max <= IXMAX_VAL);
+    if (max <= ESC_VALUE)
+        return max;
+    while (linbits_max[c] < max - ESC_VALUE)
+        c++;
+    return ESC_VALUE + 1 + c;
+}
+
+
+/**
+ * \internal
+ * \brief Whether choose_table() counts a table for a region.
+ * \param t    the column.
+ * \param max  the largest value of the region.
+ * \return 1 if it does, else 0.
+ */
+static int
+is_candidate(int t, int max)
+{
+    int     first;
+
+    if (max > ESC_VALUE)
+        return t == SUM_COL_ESC16 || t == SUM_COL_ESC24;
+    if (max == 0)
+        return 0;
+    first = huf_tbl_noESC[max - 1];
+    return first <= t && t <= first + (max > 3 ? 2 : max > 1);
+}
+
+
+/**
+ * \internal
+ * \brief Fill #region_tables.
+ */
+static void
+region_tables_init(void)
+{
+    region_tables_t *const rt = &region_tables;
+    int     x, y, t, c;
+
+    for (x = 0; x <= ESC_VALUE; x++) {
+        for (y = 0; y <= ESC_VALUE; y++) {
+            int16_t *const len = rt->len[x * (ESC_VALUE + 1) + y];
+            uint32_t const esc = largetbl[x * (ESC_VALUE + 1) + y];
+
+            for (t = 0; t < SUM_COLS; t++) {
+                int const n = (int) ht[t].xlen;
+
+                if (t == SUM_COL_LARGE)
+                    len[t] = (int16_t) ((x == ESC_VALUE) + (y == ESC_VALUE));
+                else if (t == SUM_COL_ESC16)
+                    len[t] = (int16_t) (esc >> 16);
+                else if (t == SUM_COL_ESC24)
+                    len[t] = (int16_t) (esc & 0xffffu);
+                else
+                    len[t] = x < n && y < n ? ht[t].hlen[x * n + y] : 0;
+            }
+        }
+    }
+    for (c = 0; c < MAX_CLASSES; c++) {
+        int const max = c <= ESC_VALUE ? c : ESC_VALUE + linbits_max[c - ESC_VALUE - 1];
+        int     t16 = 16, t24 = 24;
+
+        while ((int) ht[t16].linmax < max - ESC_VALUE)
+            t16++;
+        while ((int) ht[t24].linmax < max - ESC_VALUE)
+            t24++;
+        rt->esc16[c] = (unsigned char) (c <= ESC_VALUE ? SUM_COL_ESC16 : t16);
+        rt->esc24[c] = (unsigned char) t24;
+        for (t = 0; t < SUM_COLS; t++) {
+            rt->linbits[c][t] = (int16_t) (t == SUM_COL_ESC16 ? ht[t16].xlen
+                                           : t == SUM_COL_ESC24 ? ht[t24].xlen : 0);
+            rt->unfit[c][t] = is_candidate(t, max) ? 0 : TABLE_UNFIT;
+        }
+    }
+}
+
+
+/**
+ * \internal
+ * \brief Add up the code lengths of the pairs, for all tables at once.
+ * \param ix   the quantized values.
+ * \param n    how many of them, an even number.
+ * \param sums receives the sums up to each pair.
+ */
+static void
+sum_code_lengths(int const *ix, int n, region_sums_t * sums)
+{
+    /* four 64-bit words add up sixteen columns, no field overflows */
+    uint64_t acc[SUM_COLS / 4] = { 0, 0, 0, 0 };
+    int     i;
+
+    memcpy(sums->at[0], acc, sizeof(acc));
+    for (i = 0; i < n / 2; i++) {
+        int const x = Min(ix[2 * i], ESC_VALUE);
+        int const y = Min(ix[2 * i + 1], ESC_VALUE);
+        uint64_t len[SUM_COLS / 4];
+
+        memcpy(len, region_tables.len[x * (ESC_VALUE + 1) + y], sizeof(len));
+        acc[0] += len[0];
+        acc[1] += len[1];
+        acc[2] += len[2];
+        acc[3] += len[3];
+        memcpy(sums->at[i + 1], acc, sizeof(acc));
+    }
+}
+
+
+/**
+ * \internal
+ * \brief The bits that the best table needs for a region.
+ * \param sums   the code length sums.
+ * \param begin  the first value of the region.
+ * \param end    one past its last value.
+ * \param c      the class of its largest value.
+ * \return the bits.
+ */
+inline static int
+region_bits(region_sums_t const *sums, int begin, int end, int c)
+{
+    int16_t const *const a = sums->at[begin / 2];
+    int16_t const *const b = sums->at[end / 2];
+    int16_t const *const linbits = region_tables.linbits[c];
+    int16_t const *const unfit = region_tables.unfit[c];
+    int const large = b[SUM_COL_LARGE] - a[SUM_COL_LARGE];
+    int16_t best = TABLE_UNFIT;
+    int     t;
+
+    if (c == 0)
+        return 0;
+    for (t = 0; t < SUM_COLS; t++) {
+        int16_t const bits = (int16_t) ((b[t] - a[t] + large * linbits[t]) | unfit[t]);
+
+        best = bits < best ? bits : best;
+    }
+    return best;
+}
+
+
+/**
+ * \internal
+ * \brief The table that region_bits() found the bits of.
+ *
+ * If two tables need the same bits, it is the one choose_table() takes.
+ *
+ * \param sums   the code length sums.
+ * \param begin  the first value of the region.
+ * \param end    one past its last value.
+ * \param c      the class of its largest value.
+ * \return the table.
+ */
+static int
+region_table(region_sums_t const *sums, int begin, int end, int c)
+{
+    int16_t const *const a = sums->at[begin / 2];
+    int16_t const *const b = sums->at[end / 2];
+    int const large = b[SUM_COL_LARGE] - a[SUM_COL_LARGE];
+    int const want = region_bits(sums, begin, end, c);
+    int     t;
+
+    if (c == 0)
+        return 0;
+    /* tables 24 to 31 come last */
+    for (t = 1; t < SUM_COLS; t++) {
+        if (t != SUM_COL_ESC24 && region_tables.unfit[c][t] == 0
+            && b[t] - a[t] + large * region_tables.linbits[c][t] == want)
+            return t == SUM_COL_ESC16 ? region_tables.esc16[c] : t;
+    }
+    return region_tables.esc24[c];
+}
+
+
+/**
+ * \internal
+ * \brief Set the tables of the three regions of a granule.
+ * \param gfc     the encoder.
+ * \param sums    the code length sums.
+ * \param gi      the granule; it receives the tables.
+ * \param begin1  the first value of region 1.
+ * \param begin2  the first value of region 2.
+ */
+static void
+set_region_tables(lame_internal_flags const *gfc, region_sums_t const *sums, gr_info * gi,
+                  int begin1, int begin2)
+{
+    int     edge[4];
+    int     r;
+
+    edge[0] = 0;
+    edge[3] = gi->huffman.big_values;
+    edge[1] = Min(begin1, edge[3]);
+    edge[2] = Min(begin2, edge[3]);
+    for (r = 0; r < 3; r++) {
+        int     c = 0;
+
+        if (edge[r] < edge[r + 1])
+            c = max_class(gfc->ix_max(gi->quant.l3_enc + edge[r], gi->quant.l3_enc + edge[r + 1]));
+        gi->huffman.table_select[r] = region_table(sums, edge[r], edge[r + 1], c);
+    }
+}
+
+
+/**
+ * \internal
  * \brief Entries of the tables kept per region0_count + region1_count.
  */
 #define REGION_COUNT_SUMS (REGION0_COUNT_LIMIT - 1 + REGION1_COUNT_LIMIT - 1 + 1)
 
-inline static void
-recalc_divide_init(const lame_internal_flags * const gfc,
-                   gr_info const *cod_info,
-                   int const *const ix, int r01_bits[], int r01_div[], int r0_tbl[], int r1_tbl[])
+/**
+ * \internal
+ * \brief Divide the values below each band edge into regions 0 and 1.
+ * \param gfc    the encoder.
+ * \param rs     the sums and the maxima of the bands below \a limit.
+ * \param limit  the first value past the search.
+ * \param bits   receives the least bits, per region0_count + region1_count.
+ * \param r0_count  receives the region0_count that needs them.
+ */
+static void
+divide_first_regions(lame_internal_flags const *gfc, region_search_t const *rs, int limit,
+                     int bits[REGION_COUNT_SUMS], int r0_count[REGION_COUNT_SUMS])
 {
-    int     r0, r1, bigv, r0t, r1t, bits;
+    int const *const l = gfc->scalefac_band.l;
+    int     r0, r1, max0 = 0;
 
-    bigv = cod_info->huffman.big_values;
-
-    for (r0 = 0; r0 < REGION_COUNT_SUMS; r0++) {
-        r01_bits[r0] = LARGE_BITS;
-    }
+    for (r0 = 0; r0 < REGION_COUNT_SUMS; r0++)
+        bits[r0] = LARGE_BITS;
 
     for (r0 = 0; r0 < REGION0_COUNT_LIMIT; r0++) {
-        int const a1 = gfc->scalefac_band.l[r0 + 1];
-        int     r0bits;
-        if (a1 >= bigv)
+        int const a1 = l[r0 + 1];
+        int     max1 = 0;
+        int     bits0;
+
+        if (a1 >= limit)
             break;
-        r0bits = 0;
-        r0t = gfc->choose_table(ix, ix + a1, &r0bits);
-
+        max0 = Max(max0, rs->band_max[r0]);
+        bits0 = region_bits(&rs->sums, 0, a1, max_class(max0));
         for (r1 = 0; r1 < REGION1_COUNT_LIMIT; r1++) {
-            int const a2 = gfc->scalefac_band.l[r0 + r1 + 2];
-            if (a2 >= bigv)
-                break;
+            int const a2 = l[r0 + r1 + 2];
+            int     b;
 
-            bits = r0bits;
-            r1t = gfc->choose_table(ix + a1, ix + a2, &bits);
-            if (r01_bits[r0 + r1] > bits) {
-                r01_bits[r0 + r1] = bits;
-                r01_div[r0 + r1] = r0;
-                r0_tbl[r0 + r1] = r0t;
-                r1_tbl[r0 + r1] = r1t;
+            if (a2 >= limit)
+                break;
+            max1 = Max(max1, rs->band_max[r0 + r1 + 1]);
+            b = bits0 + region_bits(&rs->sums, a1, a2, max_class(max1));
+            if (bits[r0 + r1] > b) {
+                bits[r0 + r1] = b;
+                r0_count[r0 + r1] = r0;
             }
         }
     }
 }
 
-inline static void
-recalc_divide_sub(const lame_internal_flags * const gfc,
-                  const gr_huffman * huffman2,
-                  gr_info * const gi,
-                  const int *const ix,
-                  const int r01_bits[], const int r01_div[], const int r0_tbl[], const int r1_tbl[])
+
+/**
+ * \internal
+ * \brief Look for a start of region 2 that makes the granule smaller.
+ *
+ * big_values can be one pair less than when the maxima were taken. They still
+ * hold then: the pair before the last one has a value above 1.
+ *
+ * \param gfc       the encoder.
+ * \param huffman2  the count1 region to use.
+ * \param gi        the granule; it changes if the search finds fewer bits.
+ * \param rs        the sums and the maxima of the bands.
+ * \param r01_bits  the bits of regions 0 and 1, from divide_first_regions().
+ * \param r0_count  their region0_count.
+ */
+static void
+divide_last_region(lame_internal_flags const *gfc, gr_huffman const *huffman2, gr_info * gi,
+                   region_search_t const *rs, int const r01_bits[REGION_COUNT_SUMS],
+                   int const r0_count[REGION_COUNT_SUMS])
 {
-    int     bits, r2, a2, bigv, r2t;
+    int const *const l = gfc->scalefac_band.l;
+    int const bigv = huffman2->big_values;
+    int     max2[SBMAX_l + 1]; /* the largest value from a band to big_values */
+    int     bands, max = 0, r2, found = 0;
 
-    bigv = huffman2->big_values;
+    for (bands = 0; bands < SBMAX_l && l[bands] < bigv; bands++);
+    for (r2 = bands - 1; r2 >= 0; r2--)
+        max2[r2] = max = Max(max, rs->band_max[r2]);
 
-    for (r2 = 2; r2 < SBMAX_l + 1; r2++) {
-        a2 = gfc->scalefac_band.l[r2];
-        if (a2 >= bigv)
-            break;
+    for (r2 = 2; r2 < bands; r2++) {
+        int     bits = r01_bits[r2 - 2] + huffman2->count1bits;
 
-        bits = r01_bits[r2 - 2] + huffman2->count1bits;
         if (gi->huffman.part2_3_length <= bits)
             break;
-
-        r2t = gfc->choose_table(ix + a2, ix + bigv, &bits);
+        bits += region_bits(&rs->sums, l[r2], bigv, max_class(max2[r2]));
         if (gi->huffman.part2_3_length <= bits)
             continue;
-
         gi->huffman = *huffman2;
         gi->huffman.part2_3_length = bits;
-        gi->huffman.region0_count = r01_div[r2 - 2];
-        gi->huffman.region1_count = r2 - 2 - r01_div[r2 - 2];
-        gi->huffman.table_select[0] = r0_tbl[r2 - 2];
-        gi->huffman.table_select[1] = r1_tbl[r2 - 2];
-        gi->huffman.table_select[2] = r2t;
+        found = r2;
+    }
+    if (found) {
+        gi->huffman.region0_count = r0_count[found - 2];
+        gi->huffman.region1_count = found - 2 - gi->huffman.region0_count;
+        set_region_tables(gfc, &rs->sums, gi, l[gi->huffman.region0_count + 1], l[found]);
     }
 }
 
 
-
-
+/**
+ * \internal
+ * \brief Look for a division of a granule into Huffman regions that needs
+ *        fewer bits.
+ *
+ * It adds up the code lengths once, for all tables. The bits of a region are
+ * then the difference between two sums.
+ *
+ * \param gfc  the encoder.
+ * \param gi   the granule, as noquant_count_bits() left it. The quantized
+ *             values stay as they are.
+ */
 void
 best_huffman_divide(const lame_internal_flags * const gfc, gr_info * const gi)
 {
@@ -1058,11 +1413,11 @@ best_huffman_divide(const lame_internal_flags * const gfc, gr_info * const gi)
     int     i, a1, a2;
     gr_huffman huffman2;
     int const *const ix = gi->quant.l3_enc;
+    int const *const l = gfc->scalefac_band.l;
 
+    region_search_t rs;
     int     r01_bits[REGION_COUNT_SUMS];
-    int     r01_div[REGION_COUNT_SUMS];
-    int     r0_tbl[REGION_COUNT_SUMS];
-    int     r1_tbl[REGION_COUNT_SUMS];
+    int     r0_count[REGION_COUNT_SUMS];
 
 
     /* SHORT BLOCK stuff fails for MPEG2 */
@@ -1072,8 +1427,13 @@ best_huffman_divide(const lame_internal_flags * const gfc, gr_info * const gi)
 
     huffman2 = gi->huffman;
     if (gi->granule.block_type == NORM_TYPE) {
-        recalc_divide_init(gfc, gi, ix, r01_bits, r01_div, r0_tbl, r1_tbl);
-        recalc_divide_sub(gfc, &huffman2, gi, ix, r01_bits, r01_div, r0_tbl, r1_tbl);
+        int const bigv = huffman2.big_values;
+
+        sum_code_lengths(ix, bigv, &rs.sums);
+        for (i = 0; i < SBMAX_l && l[i] < bigv; i++)
+            rs.band_max[i] = gfc->ix_max(ix + l[i], ix + Min(l[i + 1], bigv));
+        divide_first_regions(gfc, &rs, bigv, r01_bits, r0_count);
+        divide_last_region(gfc, &huffman2, gi, &rs, r01_bits, r0_count);
     }
 
     i = huffman2.big_values;
@@ -1107,7 +1467,7 @@ best_huffman_divide(const lame_internal_flags * const gfc, gr_info * const gi)
     huffman2.count1bits = a1;
 
     if (gi->granule.block_type == NORM_TYPE)
-        recalc_divide_sub(gfc, &huffman2, gi, ix, r01_bits, r01_div, r0_tbl, r1_tbl);
+        divide_last_region(gfc, &huffman2, gi, &rs, r01_bits, r0_count);
     else {
         /* Count the number of bits necessary to code the bigvalues region. */
         huffman2.part2_3_length = a1;
@@ -1502,17 +1862,31 @@ huffman_init(lame_internal_flags * const gfc)
 {
     int     i;
 
+#ifdef HAVE_C11_ATOMICS
+    if (!atomic_load_explicit(&region_tables_ready, memory_order_acquire)) {
+        region_tables_init();
+        atomic_store_explicit(&region_tables_ready, 1, memory_order_release);
+    }
+#else
+    region_tables_init();
+#endif
+
     /* Ascending, so the widest implementation the machine offers is the one
        left standing, and a tier that has no routines of its own still gets
        everything the tiers below it provide. */
     gfc->choose_table = choose_table_c;
+    gfc->ix_max = ix_max;
 #if defined( HAVE_SSE2_INTRINSICS )
-    if (vector_implementation(gfc) >= VECTOR_IMPL_SSE2)
+    if (vector_implementation(gfc) >= VECTOR_IMPL_SSE2) {
         gfc->choose_table = choose_table_sse2;
+        gfc->ix_max = ix_max_sse2_v;
+    }
 #endif
 #if defined( HAVE_AVX2_INTRINSICS )
-    if (vector_implementation(gfc) >= VECTOR_IMPL_AVX2)
+    if (vector_implementation(gfc) >= VECTOR_IMPL_AVX2) {
         gfc->choose_table = choose_table_avx2;
+        gfc->ix_max = ix_max_avx2_v;
+    }
 #endif
 #if defined( HAVE_NEON_INTRINSICS )
     if (vector_implementation(gfc) >= VECTOR_IMPL_NEON)
