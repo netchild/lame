@@ -72,6 +72,8 @@ noinst_HEADERS= \
 	encoder.h \
 	fft.h \
 	gain_analysis.h \
+	huffman_search.h \
+	huffman_search_kernel.h \
 	id3tag.h \
 	l3side.h \
 	lame-analysis.h \

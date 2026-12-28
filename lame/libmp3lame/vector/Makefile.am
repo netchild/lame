@@ -31,7 +31,7 @@ DEFS = @DEFS@ @CONFIG_DEFS@
 # Hence one library per instruction set: a baseline applies to a whole file,
 # so files that need different ones cannot share it.
 xmm_sources = xmm_quantize_sub.c xmm_choose_table.c xmm_quantize_lines.c \
-	xmm_calc_sfb_noise.c xmm_fft.c
+	xmm_calc_sfb_noise.c xmm_fft.c xmm_huffman.c
 avx2_sources = avx2_choose_table.c avx2_quantize_lines.c avx2_fft.c
 avx512_sources = avx512_quantize_lines.c
 neon_sources = neon_choose_table.c

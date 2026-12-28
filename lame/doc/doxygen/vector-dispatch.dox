@@ -6,12 +6,13 @@
 LAME has hand-written SIMD versions of its most time-critical quantization
 loops. At run time, LAME selects them from the instruction sets that the CPU
 reports. This page describes the tiers, how a dispatch site selects a routine,
-and four decisions:
+and five decisions:
 
 - There is no SSE4.1 or SSE4.2 tier.
 - @c calc_sfb_noise_x34() has an SSE2 version only.
+- The Huffman region search has an SSE2 version only.
 - The AVX-512 tier has the quantization loop, but not the table search.
-- The ARM tier has one routine. The x86 tiers have seven.
+- The ARM tier has one routine. The x86 tiers have eight.
 
 Each decision is based on measurements. The page @ref vector_dispatch_record
 records them.
@@ -133,6 +134,17 @@ Neither was faster, so neither is in the tree:
 The details and the numbers are in @ref vector_dispatch_record_vbr_avx2 and
 @ref vector_dispatch_record_experiment.
 
+@section vector_dispatch_huffman The Huffman region search has SSE2 only
+
+@c best_huffman_divide() looks for the regions and tables with the fewest bits.
+Most of its work is on rows of sixteen 16-bit sums, one per table. The search
+itself is in @c huffman_search_kernel.h. @c takehiro.c compiles it with the C
+form of the row operations, and @c vector/xmm_huffman.c with the SSE2 form.
+@c huffman_init() stores the form to use in @c gfc->huffman_divide.
+SSE4.1, AVX2 and NEON forms were written and measured. None of them was
+measurably faster, so they are not in the tree. The numbers are in
+@ref vector_dispatch_record_huffman.
+
 @section vector_dispatch_avx512 The AVX-512 tier
 
 The AVX-512 tier has one routine: the quantization loop
@@ -161,17 +173,19 @@ The numbers are in @ref vector_dispatch_record_avx512 and
 
 @section vector_dispatch_arm The ARM tier
 
-The x86 tiers have seven hand-written routines. The ARM tier has one:
+The x86 tiers have eight hand-written routines. The ARM tier has one:
 @c count_bit_esc_neon(), the counting loop for the escape tables. It gives
 about 3.5% on a 320&nbsp;kbit/s encode and about 1% on VBR.
 
-Each of the seven x86 routines was checked for ARM:
+Each of the eight x86 routines was checked for ARM:
 
 - For three of them, clang already produces equivalent vector code from the
   plain C on AArch64, so no NEON version was written.
 - For two of them (the FFT of LAME 4.1 and the counting loop without escape), a
   NEON version was written and measured. Both were slower than the code clang
   produces from the plain C, so both were removed.
+- For the Huffman region search, a NEON version was written and measured. It
+  was no faster than the code clang produces from the plain C.
 
 The details are in @ref vector_dispatch_record_arm.
 
@@ -246,6 +260,20 @@ and MSVC. This is inside the measurement noise. The same AVX2 tier gives a real
 A routine may exist in one tier only. Each extra tier costs a source file, a
 build entry, a dispatch branch and a test. A tier that shows no gain is not
 worth that cost.
+
+@section vector_dispatch_record_huffman The Huffman region search
+
+Whole encodes, user time, at @c -V2 and at @c -b @c 64 to @c -b @c 320:
+
+- <b>SSE2</b> against the C form on a Core i7-10700: about 2% less time with
+  GCC, which already vectorizes most of the C form, and up to 7% less with MSVC,
+  which does not.
+- <b>SSE4.1</b> against SSE2, with GCC: at most 1.2% less time. The gain would
+  come from @c phminposuw, which finds the smallest of eight values.
+- <b>AVX2</b> against SSE2: within 0.3% with GCC. With MSVC the differences went
+  both ways, inside the noise. A row fills one AVX2 register, but each step
+  needs one row only, and the loads and the table lookups stay the same.
+- <b>NEON</b> against the C form on AArch64 with clang: less than 1%.
 
 @section vector_dispatch_record_avx512 The AVX-512 tier
 
@@ -451,7 +479,7 @@ correctly.
 
 @section vector_dispatch_record_arm The ARM routines
 
-Each of the seven x86 routines was checked: does a hand-written NEON version
+Each of the eight x86 routines was checked: does a hand-written NEON version
 beat the code that the compiler already produces on AArch64?
 
 - Three routines needed no NEON version. clang produces equivalent vector code
@@ -461,6 +489,8 @@ beat the code that the compiler already produces on AArch64?
 - Two routines were written, measured and removed: the FFT of LAME 4.1 and the
   counting loop without escape. Both were slower than the code clang produces
   from the plain C.
+- One routine was written, measured and removed because it was no faster: the
+  Huffman region search, see @ref vector_dispatch_record_huffman.
 - @c count_bit_esc_neon(), the counting loop for the escape tables, is in the
   tree. It gives about 3.5% on a 320&nbsp;kbit/s encode and about 1% on VBR.
 

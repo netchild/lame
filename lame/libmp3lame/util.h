@@ -680,6 +680,7 @@ extern  "C" {
         /* functions to replace with CPU feature optimized versions */
         int     (*choose_table) (const int *ix, const int *const end, int *const s);
         int     (*ix_max) (const int *ix, const int *const end);
+        void    (*huffman_divide) (struct lame_internal_flags const *gfc, gr_info * gi);
         void    (*fft_real) (FftConst_t const *cst, sample_t const *s, FLOAT *x, int n);
         void    (*init_xrpow_core) (gr_info * const cod_info, FLOAT xrpow[SAMPLES_PER_GRANULE], int upper,
                                     FLOAT * sum);

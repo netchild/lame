@@ -47,6 +47,9 @@
 /** Granules per block type, sample rate and implementation. */
 #define GRANULES 400
 
+/** What lame_set_vector_routines() returns for a set that the processor cannot run. */
+#define VECTOR_SET_NOT_RUNNABLE (-4)
+
 /** The largest values of a stretch of the spectrum: all steps in the choice of the tables. */
 static const int maxima[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 13, 15, 16, 18, 30, 46, 200, 8206 };
 
@@ -362,24 +365,42 @@ check_granules(lame_internal_flags const *gfc, int block_type)
 }
 
 /**
- * @brief Checks all block types at one sample rate, with and without vector routines.
+ * @brief Checks all block types at one sample rate, with the C code and with each set of
+ *        vector routines that this processor can run.
  * @param rate  the sample rate in Hz.
  */
 static void
 check_rate(int rate)
 {
     static const int types[] = { NORM_TYPE, START_TYPE, SHORT_TYPE, STOP_TYPE };
-    int     vector, t;
+    int     set, t;
+#ifdef HAVE_SSE2_INTRINSICS
+    void    (*c_form) (lame_internal_flags const *gfc, gr_info * gi) = NULL;
+#endif
 
-    for (vector = 0; vector < 2; vector++) {
+    for (set = -1; set < lame_get_num_vector_routines(); set++) {
+        char const *const name = set < 0 ? "none" : lame_get_vector_routines_name(set);
         lame_t const gf = lame_init();
+        int     rc;
 
         assert_non_null(gf);
         assert_int_equal(lame_set_in_samplerate(gf, rate), 0);
         assert_int_equal(lame_set_out_samplerate(gf, rate), 0);
-        if (!vector)
-            (void) lame_set_asm_optimizations(gf, SSE, 0);
+        rc = lame_set_vector_routines(gf, name);
+        if (rc == VECTOR_SET_NOT_RUNNABLE) {
+            print_message("%s: not on this processor\n", name);
+            lame_close(gf);
+            continue;
+        }
+        assert_int_equal(rc, 0);
         assert_int_equal(lame_init_params(gf), 0);
+        assert_string_equal(lame_get_vector_routines(gf), name);
+#ifdef HAVE_SSE2_INTRINSICS
+        if (set < 0)
+            c_form = gf->internal_flags->huffman_divide;
+        else
+            assert_true(gf->internal_flags->huffman_divide != c_form);
+#endif
         seed = (unsigned int) rate;
         for (t = 0; t < (int) dimension_of(types); t++)
             check_granules(gf->internal_flags, types[t]);

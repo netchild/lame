@@ -29,6 +29,7 @@
 #ifndef LAME_INTRIN_H
 #define LAME_INTRIN_H
 
+#include "huffman_search.h"
 #include "version.h"
 
 /* These routines are compiled for instruction sets the rest of the library is
@@ -70,6 +71,15 @@ fft_real_sse2(FftConst_t const *cst, sample_t const *s, FLOAT *x, int n);
 
 void
 fft_real_avx2(FftConst_t const *cst, sample_t const *s, FLOAT *x, int n);
+
+
+/*
+ *  The search for the smallest Huffman coding of a granule.
+ *
+ *  It chooses the same regions and tables as the C form in takehiro.c.
+ */
+void
+huffman_divide_sse2(region_tables_t const *rt, lame_internal_flags const *gfc, gr_info * gi);
 
 
 /*

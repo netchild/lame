@@ -47,13 +47,13 @@
 			        with either of them.</span></li>
 			    <li><span class="speed">The search for the best Huffman coding of a granule
 			        adds up the code lengths once instead of counting
-			        every region again. This alone saves 4 to 9 percent
+			        every region again. This alone saves 3 to 9 percent
 			        of the encoding time on our test machine. The
 			        complete search, described under Quality, would
 			        alone take 65 to 290 percent more time. Both
-			        together save 1 to 8 percent. These figures are for
-			        GCC. With MSVC, both together take between 6 percent
-			        less and 5 percent more time.</span></li>
+			        together, with a new SSE2 version of the search,
+			        save 2 to 9 percent. These figures are for GCC. With
+			        MSVC, both together save 3 to 10 percent.</span></li>
 			</ul>
 		    </li>
 		    <li><b>Quality</b>
