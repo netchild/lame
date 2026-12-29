@@ -1,5 +1,5 @@
 /*
- *  The FFT of the psychoacoustic model, vector form
+ *  The FFT of the psychoacoustic model, C and vector form
  *
  *  Copyright (c) 2026 SANS Incorporated
  *  Copyright (c) 2026 The LAME project
@@ -24,15 +24,15 @@
 /**
  * \file
  * \internal
- * \brief The FFT of fft.c on vectors of \c FFT_LANES floats.
+ * \brief The FFT that fft.c describes, on vectors of \c FFT_LANES floats.
  *
- * The passes are those of fft.c. Each vector holds neighboring lines, in the
- * first pass neighboring groups of samples.
+ * Each vector holds neighboring lines, in the first pass neighboring groups of
+ * samples. The C form in fft.c has vectors of one float.
  *
  * The file that includes this one defines the vector type and its operations
  * first:
  * - \c FFT_FUNCTION: the target of the functions;
- * - \c FFT_LANES: the number of floats in a vector, 4 or 8;
+ * - \c FFT_LANES: the number of floats in a vector, 1, 4 or 8;
  * - fft_vec: the vector type;
  * - V_ADD, V_SUB, V_MUL, V_SET1, V_LOAD (aligned), V_LOADU, V_STORE (aligned),
  *   V_STOREU: the usual operations;
@@ -141,6 +141,8 @@ fft_pass_v(FLOAT *re, FLOAT *im, int m, int h, FLOAT const *tw)
 {
     int i, j;
 
+    /* in bit-reversed order, the transform at 2 h belongs to w^1 and the one
+       at h to w^2 */
     for (i = 0; i < m; i += 4 * h) {
         for (j = 0; j < h; j += FFT_LANES) {
             FLOAT *const r = re + i + j;

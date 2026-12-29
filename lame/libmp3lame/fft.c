@@ -30,10 +30,11 @@
  *
  * The n real samples are transformed as n / 2 complex values: the even samples
  * are the real parts, the odd ones the imaginary parts. The transform
- * decimates in time. Its first pass loads the samples in bit-reversed order
- * and does 8 points at once. Each later pass does the work of two radix-2
+ * decimates in time. Its first pass does 8 points at once and stores the
+ * lines in bit-reversed order. Each later pass does the work of two radix-2
  * passes. The last step separates the spectra of the even and the odd samples
- * and joins them to the spectrum of the input.
+ * and joins them to the spectrum of the input. fft_kernel.h holds the
+ * transform for the C form and for the vector forms.
  *
  * With X[k] the DFT of the windowed samples, output line k is
  * Re(X[k]) - Im(X[k]), for k from 0 to n - 1. For k from 1 to n / 2 - 1, the
@@ -63,181 +64,38 @@ static FftConst_t fft_tables;
 static shared_tables_flag_t fft_tables_flag;
 
 
-/**
- * \internal
- * \brief The first pass: the 8 point transform of one group of samples.
- * \param s     the first sample of the group.
- * \param w     the window at that sample.
- * \param step  the distance between two pairs of samples of the group.
- * \param re    receives the real parts of 8 lines.
- * \param im    receives the imaginary parts.
- */
-static inline void
-fft_load8(sample_t const *s, FLOAT const *w, int step, FLOAT *LAME_RESTRICT re,
-          FLOAT *LAME_RESTRICT im)
-{
-    FLOAT const c = (FLOAT) (SQRT2 * 0.5);
-    FLOAT sr[4], si[4], dr[4], di[4];
-    FLOAT pr, pi, qr, qi, tr, ti, ur, ui;
-    int i;
+/* the operations of fft_kernel.h for the C form: a vector is one float */
+#define FFT_FUNCTION
+#define FFT_LANES 1
+#define V_ADD(a, b) ((a) + (b))
+#define V_SUB(a, b) ((a) - (b))
+#define V_MUL(a, b) ((a) * (b))
+#define V_SET1(a) (a)
+#define V_LOAD(p) (*(p))
+#define V_LOADU(p) (*(p))
+#define V_STORE(p, a) (*(p) = (a))
+#define V_STOREU(p, a) (*(p) = (a))
+#define V_REVERSE(a) (a)
+#define V_EVEN(a, b) (a)
+#define V_ODD(a, b) (b)
 
-    for (i = 0; i < 4; i++) {
-        int const a = i * step;
-        int const b = a + 4 * step;
-        FLOAT const ar = s[a] * w[a], ai = s[a + 1] * w[a + 1];
-        FLOAT const br = s[b] * w[b], bi = s[b + 1] * w[b + 1];
+typedef FLOAT fft_vec;
 
-        sr[i] = ar + br;
-        si[i] = ai + bi;
-        dr[i] = ar - br;
-        di[i] = ai - bi;
-    }
+/** \internal \brief Stores the 8 lines of the group that x holds. */
+#define fft_scatter(re, im, x, rev)                                                                \
+    do {                                                                                           \
+        int line;                                                                                  \
+        for (line = 0; line < 8; line++) {                                                         \
+            (re)[8 * (rev)[0] + line] = (x)[line].r;                                               \
+            (im)[8 * (rev)[0] + line] = (x)[line].i;                                               \
+        }                                                                                          \
+    } while (0)
 
-    /* the even lines */
-    pr = sr[0] + sr[2];
-    pi = si[0] + si[2];
-    qr = sr[1] + sr[3];
-    qi = si[1] + si[3];
-    re[0] = pr + qr;
-    im[0] = pi + qi;
-    re[4] = pr - qr;
-    im[4] = pi - qi;
-    pr = sr[0] - sr[2];
-    pi = si[0] - si[2];
-    qr = sr[1] - sr[3];
-    qi = si[1] - si[3];
-    re[2] = pr + qi;
-    im[2] = pi - qr;
-    re[6] = pr - qi;
-    im[6] = pi + qr;
-
-    /* the odd lines */
-    qr = c * (dr[1] + di[1]);
-    qi = c * (di[1] - dr[1]);
-    tr = c * (di[3] - dr[3]);
-    ti = c * (dr[3] + di[3]);
-    ur = qr + tr;
-    ui = qi - ti;
-    qr -= tr;
-    qi += ti;
-    pr = dr[0] + di[2];
-    pi = di[0] - dr[2];
-    re[1] = pr + ur;
-    im[1] = pi + ui;
-    re[5] = pr - ur;
-    im[5] = pi - ui;
-    pr = dr[0] - di[2];
-    pi = di[0] + dr[2];
-    re[3] = pr + qi;
-    im[3] = pi - qr;
-    re[7] = pr - qi;
-    im[7] = pi + qr;
-}
-
+#include "vector/fft_kernel.h"
 
 /**
  * \internal
- * \brief One pass that joins each four transforms of h points to one of 4 h.
- * \param re  the real parts of all lines.
- * \param im  the imaginary parts.
- * \param m   the number of lines.
- * \param h   the length of the transforms that the pass joins.
- * \param tw  the roots of unity of the pass, see FftConst_t.
- */
-static inline void
-fft_pass(FLOAT *re, FLOAT *im, int m, int h, FLOAT const *LAME_RESTRICT tw)
-{
-    FLOAT const *LAME_RESTRICT w1r = tw, *LAME_RESTRICT w1i = tw + h;
-    FLOAT const *LAME_RESTRICT w2r = tw + 2 * h, *LAME_RESTRICT w2i = tw + 3 * h;
-    FLOAT const *LAME_RESTRICT w3r = tw + 4 * h, *LAME_RESTRICT w3i = tw + 5 * h;
-    int i, j;
-
-    for (i = 0; i < m; i += 4 * h) {
-        /* in bit-reversed order, the transform at 2 h belongs to w^1 and the
-           one at h to w^2 */
-        FLOAT *LAME_RESTRICT ar = re + i, *LAME_RESTRICT ai = im + i;
-        FLOAT *LAME_RESTRICT br = ar + h, *LAME_RESTRICT bi = ai + h;
-        FLOAT *LAME_RESTRICT cr = br + h, *LAME_RESTRICT ci = bi + h;
-        FLOAT *LAME_RESTRICT dr = cr + h, *LAME_RESTRICT di = ci + h;
-
-        for (j = 0; j < h; j++) {
-            FLOAT const xr = br[j] * w2r[j] - bi[j] * w2i[j];
-            FLOAT const xi = br[j] * w2i[j] + bi[j] * w2r[j];
-            FLOAT const yr = cr[j] * w1r[j] - ci[j] * w1i[j];
-            FLOAT const yi = cr[j] * w1i[j] + ci[j] * w1r[j];
-            FLOAT const zr = dr[j] * w3r[j] - di[j] * w3i[j];
-            FLOAT const zi = dr[j] * w3i[j] + di[j] * w3r[j];
-            FLOAT const p0r = ar[j] + xr, p0i = ai[j] + xi;
-            FLOAT const p1r = ar[j] - xr, p1i = ai[j] - xi;
-            FLOAT const q0r = yr + zr, q0i = yi + zi;
-            FLOAT const q1r = yr - zr, q1i = yi - zi;
-
-            ar[j] = p0r + q0r;
-            ai[j] = p0i + q0i;
-            br[j] = p1r + q1i;
-            bi[j] = p1i - q1r;
-            cr[j] = p0r - q0r;
-            ci[j] = p0i - q0i;
-            dr[j] = p1r - q1i;
-            di[j] = p1i + q1r;
-        }
-    }
-}
-
-
-/**
- * \internal
- * \brief The windowed FFT of n real samples.
- * \param cst  the tables, for the roots of the passes.
- * \param s    the samples.
- * \param x    receives the n output lines.
- * \param n    the length.
- * \param w    the window.
- * \param rev  the bit-reversed group numbers.
- * \param wr   the real parts of the roots of the last step.
- * \param wi   the imaginary parts.
- */
-static inline void
-fft_block(FftConst_t const *cst, sample_t const *s, FLOAT *x, int n, FLOAT const *w,
-          unsigned char const *rev, FLOAT const *wr, FLOAT const *wi)
-{
-    int const m = n / 2;
-    int const q = n / 4;
-    FLOAT re[BLKSIZE / 2], im[BLKSIZE / 2];
-    int k;
-
-    for (k = 0; k < m / 8; k++) {
-        fft_load8(s + 2 * rev[k], w + 2 * rev[k], q / 2, re + 8 * k, im + 8 * k);
-    }
-    fft_pass(re, im, m, 8, cst->pass8);
-    fft_pass(re, im, m, 32, cst->pass32);
-    if (n == BLKSIZE) {
-        fft_pass(re, im, m, 128, cst->pass128);
-    }
-
-    x[0] = re[0] + im[0];
-    x[m] = re[0] - im[0];
-    x[q] = re[q] + im[q];
-    x[m + q] = re[q] - im[q];
-    for (k = 1; k < q; k++) {
-        /* e: the even samples, o: the odd ones, v: o times the root */
-        FLOAT const er = 0.5f * (re[k] + re[m - k]), ei = 0.5f * (im[k] - im[m - k]);
-        FLOAT const or = 0.5f * (im[k] + im[m - k]), oi = 0.5f * (re[m - k] - re[k]);
-        FLOAT const vr = or * wr[k] - oi * wi[k], vi = or * wi[k] + oi * wr[k];
-        FLOAT const pr = er + vr, pi = ei + vi;
-        FLOAT const qr = er - vr, qi = vi - ei;
-
-        x[k] = pr - pi;
-        x[n - k] = pr + pi;
-        x[m - k] = qr - qi;
-        x[m + k] = qr + qi;
-    }
-}
-
-
-/**
- * \internal
- * \brief The windowed FFT of a long or a short block.
+ * \brief The C form of the FFT, see fft_real_block().
  * \param cst  the tables.
  * \param s    the samples.
  * \param x    receives the n output lines.
@@ -246,12 +104,7 @@ fft_block(FftConst_t const *cst, sample_t const *s, FLOAT *x, int n, FLOAT const
 static void
 fft_real_c(FftConst_t const *cst, sample_t const *s, FLOAT *x, int n)
 {
-    if (n == BLKSIZE) {
-        fft_block(cst, s, x, BLKSIZE, cst->window, cst->rev, cst->split[0], cst->split[1]);
-    } else {
-        fft_block(cst, s, x, BLKSIZE_s, cst->window_s, cst->rev_s, cst->split_s[0],
-                  cst->split_s[1]);
-    }
+    fft_real_block(cst, s, x, n);
 }
 
 
@@ -315,7 +168,7 @@ fft_init_roots(FLOAT *re, FLOAT *im, int len, int step, int n)
 
 /**
  * \internal
- * \brief Fill the roots of unity of one fft_pass().
+ * \brief Fill the roots of unity of one fft_pass_v().
  * \param tw  receives them, 6 h values.
  * \param h   the length of the transforms that the pass joins.
  */
