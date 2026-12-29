@@ -111,12 +111,11 @@ public static extern IntPtr GetProcAddress(IntPtr hModule, string lpProcName);
 public static extern bool FreeLibrary(IntPtr hModule);
 "@
 
+. (Join-Path $PSScriptRoot "find-visual-studio.ps1")
+
 $dumpbin = $null
 $vs = $env:VSINSTALLDIR
-if (-not $vs) {
-	$vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-	if (Test-Path $vswhere) { $vs = & $vswhere -latest -products * -property installationPath }
-}
+if (-not $vs) { $vs = Find-NewestVs }
 if ($vs) {
 	$dumpbin = Get-ChildItem -Path (Join-Path $vs "VC\Tools\MSVC") -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
 		Select-Object -First 1 -ExpandProperty FullName

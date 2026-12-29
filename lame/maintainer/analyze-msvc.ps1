@@ -91,14 +91,14 @@ $ErrorActionPreference = "Stop"
 if (-not $Tree) { $Tree = Split-Path -Parent $PSScriptRoot }
 if (-not $Baseline) { $Baseline = Join-Path $PSScriptRoot "analyze\baseline.txt" }
 
+. (Join-Path $PSScriptRoot "find-visual-studio.ps1")
+
 function Find-MSBuild {
 	if ($MSBuild) {
 		if (Test-Path $MSBuild) { return $MSBuild }
 		return $null
 	}
-	$vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-	if (-not (Test-Path $vswhere)) { return $null }
-	$root = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
+	$root = Find-NewestVs "Microsoft.Component.MSBuild"
 	if (-not $root) { return $null }
 	foreach ($rel in @("MSBuild\Current\Bin\amd64\MSBuild.exe", "MSBuild\Current\Bin\MSBuild.exe")) {
 		$c = Join-Path $root $rel

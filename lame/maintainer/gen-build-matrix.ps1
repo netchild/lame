@@ -89,31 +89,9 @@ if (-not (Test-Path (Join-Path $SrcDir "Makefile.MSVC"))) {
 
 # --- locate Visual Studio ---------------------------------------------------
 
-function Find-VsInstall {
-	if ($VsPath) {
-		if (Test-Path (Join-Path $VsPath "VC\Auxiliary\Build\vcvarsall.bat")) { return $VsPath }
-		Fail "-VsPath '$VsPath' has no VC\Auxiliary\Build\vcvarsall.bat."
-	}
-	$vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-	if (Test-Path $vswhere) {
-		$p = & $vswhere -latest -products * `
-			-requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
-			-property installationPath 2>$null | Select-Object -First 1
-		if ($p) { return $p }
-	}
-	if ($env:VCINSTALLDIR) {
-		# VCINSTALLDIR is <install>\VC\ ; go up two levels
-		return (Split-Path -Parent (Split-Path -Parent $env:VCINSTALLDIR.TrimEnd('\')))
-	}
-	Fail @"
-Could not locate Visual Studio. Provide one of:
-  -VsPath <install path>                 (e.g. E:\VisualStudio\2026\BuildTools)
-  a machine with vswhere.exe installed   (standard with VS 2017+)
-  a Developer Command Prompt (VCINSTALLDIR set)
-"@
-}
+. (Join-Path $PSScriptRoot "find-visual-studio.ps1")
 
-$vs       = Find-VsInstall
+$vs       = Find-VsInstall $VsPath
 $vcvars   = Join-Path $vs "VC\Auxiliary\Build\vcvarsall.bat"
 $msbuild  = Join-Path $vs "MSBuild\Current\Bin\MSBuild.exe"
 if (-not (Test-Path $msbuild)) {
