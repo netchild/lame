@@ -1509,6 +1509,8 @@ init_params(lame_global_flags * gfp)
         gfc->sv_enc.slot_lag = gfc->sv_enc.frac_SpF
             = ((cfg->version + 1) * 72000L * cfg->avg_bitrate) % cfg->samplerate_out;
 
+    gfc->sv_enc.abr_credit = 0;
+
     (void) lame_init_bitstream(gfp);
 
     iteration_init(gfc);

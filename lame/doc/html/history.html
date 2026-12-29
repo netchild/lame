@@ -90,6 +90,16 @@
 			        files get about 1 percent larger. This makes a CBR
 			        encode with <i>-q 0</i> between 8 percent (64 kbps)
 			        and 45 percent (320 kbps) slower.</span></li>
+			    <li><span class="quality">ABR files come closer to the
+			        requested bitrate. When recent frames used more or
+			        fewer bits than requested, the next frames get fewer or
+			        more. Of our 30 music samples at 128 kbps, none is more
+			        than 3 percent too large, before it was up to 18
+			        percent. On average, they are 1.5 percent away
+			        from 128 kbps instead of 5 percent. Quiet or simple
+			        recordings can still be smaller. This includes the
+			        presets that use ABR, for example <i>--preset 128</i>
+			        and <i>--preset voice</i>.</span></li>
 			    <li><span class="quality"><i>--vbr-old</i> lowers the masking
 			        thresholds of each granule by the amount calculated for
 			        this granule. The amount no longer comes from the frame

@@ -1764,6 +1764,108 @@ VBR_new_iteration_loop(lame_internal_flags * gfc, const FLOAT pe[2][2],
 
 
 
+/** The time in which the ABR credit fades, in seconds. */
+#define ABR_CREDIT_FADE_SECONDS 9
+/** How strongly a frame corrects the credit. The credit settles in about
+    ABR_CREDIT_FADE_SECONDS / (ABR_CREDIT_GAIN + 1) seconds. */
+#define ABR_CREDIT_GAIN 8
+/** The most that the correction adds to a frame, in percent of an average frame. */
+#define ABR_MAX_RAISE_PERCENT 50
+/** The most that it takes away, in the same unit. */
+#define ABR_MAX_CUT_PERCENT 30
+
+/**
+ * \internal
+ * \brief Calculates the bits that a frame has for its granules at a multiple
+ *        of the requested average bitrate.
+ *
+ * \param cfg   the configuration of the session.
+ * \param scale the factor for the bitrate.
+ * \return the bits without header and side information, below 0 if these need
+ *         more than the whole frame.
+ */
+static int
+abr_scaled_frame_bits(SessionConfig_t const *cfg, double scale)
+{
+    int const framesize = SAMPLES_PER_GRANULE * cfg->mode_gr;
+    int const bits = (int) (cfg->vbr_avg_bitrate_kbps * framesize * 1000 * scale);
+
+    return bits / cfg->samplerate_out - cfg->sideinfo_len * 8;
+}
+
+/**
+ * \internal
+ * \brief Calculates the bits that a frame has for its granules at the
+ *        requested average bitrate.
+ *
+ * \param cfg the configuration of the session.
+ * \return the bits, 0 if header and side information need more than the whole
+ *         frame.
+ */
+static int
+abr_frame_bits(SessionConfig_t const *cfg)
+{
+    return Max(abr_scaled_frame_bits(cfg, 1), 0);
+}
+
+/**
+ * \internal
+ * \brief Calculates how many frames the ABR credit takes to fade.
+ *
+ * \param cfg the configuration of the session.
+ * \return the number of frames, at least 125 at the sample rates of MP3.
+ */
+static int
+abr_fade_frames(SessionConfig_t const *cfg)
+{
+    return ABR_CREDIT_FADE_SECONDS * cfg->samplerate_out / (SAMPLES_PER_GRANULE * cfg->mode_gr);
+}
+
+/**
+ * \internal
+ * \brief Calculates the bits that a frame gets on top of its average to bring
+ *        the bitrate back to the requested one.
+ *
+ * \param gfc the encoder instance.
+ * \return the bits for all granules and channels together, below 0 if the
+ *         recent frames used too many.
+ */
+static int
+abr_correction_bits(lame_internal_flags const *gfc)
+{
+    SessionConfig_t const *const cfg = &gfc->cfg;
+    int const frame_bits = abr_frame_bits(cfg);
+    int const bits = gfc->sv_enc.abr_credit * ABR_CREDIT_GAIN / abr_fade_frames(cfg);
+    int const most = frame_bits * ABR_MAX_RAISE_PERCENT / 100;
+    int const least = -(frame_bits * ABR_MAX_CUT_PERCENT / 100);
+
+    return Max(least, Min(bits, most));
+}
+
+/**
+ * \internal
+ * \brief Adds a frame to the ABR credit.
+ *
+ * The credit is limited to the bits of about one second, so silence does not
+ * save up bits for the music after it.
+ *
+ * \param gfc       the encoder instance.
+ * \param used_bits the bits that the granules of the frame use.
+ */
+static void
+abr_update_credit(lame_internal_flags * gfc, int used_bits)
+{
+    SessionConfig_t const *const cfg = &gfc->cfg;
+    int const frame_bits = abr_frame_bits(cfg);
+    int const fade_frames = abr_fade_frames(cfg);
+    int const limit = fade_frames / ABR_CREDIT_GAIN * frame_bits;
+    int     credit = gfc->sv_enc.abr_credit;
+
+    credit -= credit / fade_frames;
+    credit += frame_bits - used_bits;
+    gfc->sv_enc.abr_credit = Max(-limit, Min(credit, limit));
+}
+
 /********************************************************************
  *
  *  calc_target_bits()
@@ -1786,8 +1888,8 @@ calc_target_bits(lame_internal_flags * gfc,
     III_side_info_t const *const l3_side = &gfc->l3_side;
     FLOAT   res_factor;
     int     gr, ch, totbits, mean_bits;
-    int     framesize = SAMPLES_PER_GRANULE * cfg->mode_gr;
     int     max_frame_bits=0, analog_silence_bits=0, targ_bits[2][2]={0};
+    int const correction = abr_correction_bits(gfc) / (cfg->mode_gr * cfg->channels_out);
 
     eov->bitrate_index = cfg->vbr_max_bitrate_index;
     max_frame_bits = ResvFrameBegin(gfc, &mean_bits);
@@ -1796,11 +1898,7 @@ calc_target_bits(lame_internal_flags * gfc,
     mean_bits = getframebits(gfc) - cfg->sideinfo_len * 8;
     analog_silence_bits = mean_bits / (cfg->mode_gr * cfg->channels_out);
 
-    mean_bits = cfg->vbr_avg_bitrate_kbps * framesize * 1000;
-    if (gfc->sv_qnt.substep_shaping & SUBSTEP_TRUNCATE)
-        mean_bits *= 1.09;
-    mean_bits /= cfg->samplerate_out;
-    mean_bits -= cfg->sideinfo_len * 8;
+    mean_bits = abr_scaled_frame_bits(cfg, (gfc->sv_qnt.substep_shaping & SUBSTEP_TRUNCATE) ? 1.09 : 1);
     mean_bits /= (cfg->mode_gr * cfg->channels_out);
 
     /*
@@ -1808,13 +1906,8 @@ calc_target_bits(lame_internal_flags * gfc,
        be used on average.  the remaining bits are added to the
        bitreservoir and used for difficult to encode frames.
 
-       Since we are tracking the average bitrate, we should adjust
-       res_factor "on the fly", increasing it if the average bitrate
-       is greater than the requested bitrate, and decreasing it
-       otherwise.  Reasonable ranges are from .9 to 1.0
-
-       Until we get the above suggestion working, we use the following
-       tuning:
+       The correction brings the average back to the requested bitrate,
+       res_factor itself does not depend on the frames before:
        compression ratio    res_factor
        5.5  (256kbps)         1.0      no need for bitreservoir
        11   (128kbps)         .93      7% held for reservoir
@@ -1831,7 +1924,7 @@ calc_target_bits(lame_internal_flags * gfc,
     for (gr = 0; gr < cfg->mode_gr; gr++) {
         int     sum = 0;
         for (ch = 0; ch < cfg->channels_out; ch++) {
-            targ_bits[gr][ch] = res_factor * mean_bits;
+            targ_bits[gr][ch] = res_factor * mean_bits + correction;
 
             if (pe[gr][ch] > 700) {
                 int     add_bits = bits_in_range((pe[gr][ch] - 700) / 1.4, 0, mean_bits * 3 / 2);
@@ -1939,6 +2032,7 @@ ABR_iteration_loop(lame_internal_flags * gfc, const FLOAT pe[2][2],
     int     analog_silence_bits;
     gr_info *cod_info;
     III_side_info_t *const l3_side = &gfc->l3_side;
+    int const resv_before = gfc->sv_enc.ResvSize;
 
     mean_bits = 0;
 
@@ -1973,6 +2067,8 @@ ABR_iteration_loop(lame_internal_flags * gfc, const FLOAT pe[2][2],
             assert(cod_info->huffman.part2_3_length <= targ_bits[gr][ch]);
         }               /* ch */
     }                   /* gr */
+
+    abr_update_credit(gfc, resv_before - gfc->sv_enc.ResvSize);
 
     /*  find a bitrate which can refill the resevoir to positive size.
      */

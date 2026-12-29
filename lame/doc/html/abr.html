@@ -67,7 +67,9 @@
         potentially vary within the normal range of 8 to 320 kbps. The ABR encoder will
         typically limit the range of bitrates it can choose from, or will greatly favor
         certain bitrates, in an effort to ensure that the average comes out near the
-        target.
+        target. When recent frames used more or fewer bits than requested, the next
+        frames get fewer or more. A quiet recording can still stay below the target,
+        because it does not need all the bits.
     </p>
     <h3>Who should use ABR</h3>
     <p>

@@ -325,6 +325,9 @@ extern  "C" {
         int     ResvSize;    /* in bits */
         int     ResvMax;     /* in bits */
 
+        /* variables for quantize.c */
+        int     abr_credit;  /* ABR: bits that recent frames left unused; below 0: used too many */
+
         sample_t *in_buffer_0;
         sample_t *in_buffer_1;
         int     in_buffer_nsamples;
