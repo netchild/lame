@@ -970,28 +970,24 @@ l3dec           310 kbps
     A value below 16 is read as kHz, from 16 up as Hz: 0.1 and 100 both
     mean 100 Hz.
 
-    LAME cannot cut at any exact frequency; it cuts in steps. At a
-    sample rate of 44.1 kHz in the MP3 the steps are 711 Hz wide, and
-    LAME moves the frequency down to the step below it: --highpass 1
-    removes everything below 711 Hz, and the sound is back in full at
-    1245 Hz. For a low highpass, where the sound would be back in full
-    below 480 Hz, LAME uses much finer steps of 38 Hz: --highpass 0.1
-    removes everything below about 100 Hz.
+    Above the given frequency the sound comes back gradually:
+    --highpass 1 removes everything below 1000 Hz, and the sound is back
+    in full at 1500 Hz. --highpass-width changes that.
 
     When it starts, LAME prints the frequencies it really uses, for
-    example "transition band: 711 Hz - 1245 Hz": below the first one the
+    example "transition band: 1000 Hz - 1500 Hz": below the first one the
     sound is removed, above the second one it is there in full. --quiet
     turns this off.
 
 --highpass-width number How gradually the low frequencies come back
 
-    Without a width, the sound comes back as quickly as LAME can manage:
-    within 533 Hz at 44.1 kHz, or within one 38 Hz step for a low
-    highpass. A width makes it come back more gradually: at the highpass
-    frequency the sound is removed, then it gets louder, and at highpass
-    frequency + width it is there in full. Both ends move to LAME's
-    steps: --highpass 1 --highpass-width 1 prints "transition band: 711
-    Hz - 1956 Hz". A value below 16 is read as kHz, from 16 up as Hz.
+    At the highpass frequency the sound is removed, then it gets louder,
+    and at highpass frequency + width it is there in full: --highpass 1
+    --highpass-width 1 prints "transition band: 1000 Hz - 2000 Hz".
+    Without this option the width is half the highpass frequency, but at
+    most 689 Hz at a sample rate of 44.1 kHz in the MP3. A small width
+    can distort steady tones close to the highpass frequency. A value
+    below 16 is read as kHz, from 16 up as Hz.
 
 --id3v1-only Disable the use of id3v2.
 

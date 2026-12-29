@@ -113,6 +113,13 @@
 			        <span class="quality">The <i>--highpass</i> option now
 			        also works below the frequency at which it used to
 			        switch itself off.</span></li>
+			    <li><span class="quality">The highpass cuts at the
+			        frequency it is given. Before, the cut could be
+			        several hundred Hz away. It also adds much less
+			        distortion to the sound beside the cut. Without
+			        <i>--highpass-width</i>, the sound is back in full at
+			        1.5 times the highpass frequency, at 44.1 kHz at most
+			        689 Hz above it.</span></li>
 			</ul>
 		    </li>
 		    <li><b>libmp3lame</b>

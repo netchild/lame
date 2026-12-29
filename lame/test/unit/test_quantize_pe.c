@@ -9,7 +9,8 @@
  * that the bit allocation gets can be far outside the range of an int. These
  * tests call internal symbols, so the test links the static archive.
  *
- * The file also tests the masking adjustment, which changes the entropy.
+ * The file also tests the masking adjustment, which changes the entropy, and
+ * the weights of the highpass on the MDCT lines.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -142,6 +143,87 @@ test_masking_adjustment_before_the_first_frame(LAME_UNUSED void **state)
     }
 }
 
+/**
+ * @brief Checks the weights of a highpass for one block type.
+ *
+ * @param weights the weights that the encoder calculated.
+ * @param used    how many of them it uses.
+ * @param lines   the number of lines from 0 to half the sample rate.
+ * @param rate    the sample rate in Hz.
+ * @param lo      the frequency in Hz up to which a line is removed.
+ * @param hi      the frequency in Hz from which on a line is kept.
+ */
+static void
+check_highpass_weights(double const *weights, int used, int lines, int rate, double lo, double hi)
+{
+    double  last = 0;
+    int     i;
+
+    assert_true(used >= 0 && used <= lines);
+    for (i = 0; i < lines; i++) {
+        double const freq = (i + 0.5) * rate / (2.0 * lines);
+        double const w = i < used ? weights[i] : 1;
+
+        if (freq <= lo) {
+            assert_true(w == 0);
+        }
+        else if (freq >= hi) {
+            assert_true(w == 1);
+        }
+        else {
+            assert_true(w > 0 && w < 1);
+        }
+        assert_true(w >= last);
+        last = w;
+    }
+}
+
+/**
+ * @brief Checks that a highpass at any frequency works on the MDCT lines, cuts
+ *        at the frequency it is given and leaves the polyphase bands alone.
+ *
+ * The cases without a width check the default: half the cutoff, at most the
+ * width of a polyphase band. The last cases reach half the sample rate and
+ * lie above it.
+ *
+ * @param state cmocka fixture state (unused).
+ */
+static void
+test_highpass_weights(LAME_UNUSED void **state)
+{
+    static const struct {
+        int     rate, freq, width;
+        double  hi;
+    } cases[] = {
+        {44100, 100, -1, 150}, {44100, 1000, -1, 1500}, {44100, 3000, -1, 3000 + 44100 / 64.},
+        {44100, 1000, 0, 1000}, {44100, 1378, 50, 1428}, {8000, 200, 50, 250},
+        {11025, 118, 50, 168}, {44100, 21000, 5000, 26000}, {44100, 30000, -1, 31000}
+    };
+    size_t  k;
+    int     band;
+
+    for (k = 0; k < dimension_of(cases); k++) {
+        lame_t  gf = lame_init();
+        EncStateVar_t const *esv;
+
+        assert_non_null(gf);
+        assert_int_equal(lame_set_in_samplerate(gf, cases[k].rate), 0);
+        assert_int_equal(lame_set_out_samplerate(gf, cases[k].rate), 0);
+        assert_int_equal(lame_set_lowpassfreq(gf, -1), 0);
+        assert_int_equal(lame_set_highpassfreq(gf, cases[k].freq), 0);
+        assert_int_equal(lame_set_highpasswidth(gf, cases[k].width), 0);
+        assert_true(lame_init_params(gf) >= 0);
+        esv = &gf->internal_flags->sv_enc;
+        check_highpass_weights(esv->mdct_highpass_l, esv->mdct_highpass_nl, MDCT_LINES_L,
+                               cases[k].rate, cases[k].freq, cases[k].hi);
+        check_highpass_weights(esv->mdct_highpass_s, esv->mdct_highpass_ns, MDCT_LINES_S,
+                               cases[k].rate, cases[k].freq, cases[k].hi);
+        for (band = 0; band < SBLIMIT; band++)
+            assert_true(esv->amp_filter[band] == 1);
+        lame_close(gf);
+    }
+}
+
 /** @brief Runs the perceptual entropy tests. */
 int
 main(void)
@@ -150,6 +232,7 @@ main(void)
         cmocka_unit_test(test_bits_in_range),
         cmocka_unit_test(test_on_pe_extreme_entropy),
         cmocka_unit_test(test_masking_adjustment_before_the_first_frame),
+        cmocka_unit_test(test_highpass_weights),
     };
     return cmocka_run_group_tests(tests, NULL, NULL);
 }

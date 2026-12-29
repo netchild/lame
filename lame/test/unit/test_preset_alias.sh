@@ -70,7 +70,7 @@ while IFS=';' read -r alias rate kind hp lp; do
             "$(report "$LP" -r -s "$rate" -m m --preset "$alias")"
     fi
 done <<EOF
-phone;8;polyphase;129 Hz - 226 Hz;3387 Hz - 3484 Hz
+phone;8;MDCT;200 Hz - 250 Hz;3387 Hz - 3484 Hz
 phon+;16;MDCT;95 Hz - 145 Hz;7032 Hz - 7226 Hz
 lw;16;MDCT;18 Hz - 68 Hz;4452 Hz - 4645 Hz
 mw-eu;16;MDCT;18 Hz - 68 Hz;6258 Hz - 6452 Hz
@@ -95,6 +95,14 @@ if test "$with_soxr" = yes; then
     got=$(report "$RATE" --preset lw --resample 22.05 | sed 's/ kHz.*/ kHz/')
     expect "lw --resample 22.05: rate" "Encoding as 22.05 kHz" "$got"
 fi
+
+# the highpass without a width: half the cutoff, at most a polyphase band
+expect "--highpass 0.1: transition" "Using MDCT $HP: 100 Hz - 150 Hz" \
+    "$(report "$HP" -r -s 44.1 --highpass 0.1)"
+expect "--highpass 3: transition" "Using MDCT $HP: 3000 Hz - 3689 Hz" \
+    "$(report "$HP" -r -s 44.1 --highpass 3)"
+expect "--highpass 3 --highpass-width 0.05: transition" "Using MDCT $HP: 3000 Hz - 3050 Hz" \
+    "$(report "$HP" -r -s 44.1 --highpass 3 --highpass-width 0.05)"
 
 # controls
 "$LAME" --verbose -r -s 44.1 --preset tape "$SRC" "$WORK/out.mp3" > "$WORK/report.txt" 2>&1

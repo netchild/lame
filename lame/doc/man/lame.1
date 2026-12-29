@@ -924,7 +924,8 @@ Frequencies below the specified one will be cutoff.
 .TP
 .BI \-\-highpass-width " freq"
 Set the width of the highpass filter in kHz.
-The default value is 15% of the highpass frequency.
+The default value is half the highpass frequency, but at most 1/64 of the
+sample rate of the MP3.
 .TP
 .BI \-\-resample " sfreq"
 .I sfreq
