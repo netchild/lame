@@ -450,6 +450,25 @@ floatcompare(const void *v1, const void *v2)
     return 0;
 }
 
+/**
+ * \internal
+ * \brief Whether the small spectral lines of a granule are dropped after its
+ *        noise shaping loop.
+ *
+ * \param gfc the encoder instance.
+ * \param gi  the granule.
+ * \return 1 if they are, else 0.
+ */
+static int
+truncates_spectrum(lame_internal_flags const *gfc, gr_info const *gi)
+{
+    int const substep = gfc->sv_qnt.substep_shaping;
+
+    if (!(substep & SUBSTEP_TRUNCATE) || (substep & SUBSTEP_RESV_FULL))
+        return 0;
+    return (substep & SUBSTEP_SHORT_BLOCKS) || gi->granule.block_type != SHORT_TYPE;
+}
+
 static void
 trancate_smallspectrums(lame_internal_flags const *gfc,
                         gr_info * const gi, const FLOAT * const l3_xmin, FLOAT * const work)
@@ -458,10 +477,6 @@ trancate_smallspectrums(lame_internal_flags const *gfc,
     FLOAT   distort[SFBMAX];
     calc_noise_result dummy;
 
-    if ((!(gfc->sv_qnt.substep_shaping & SUBSTEP_SHORT_BLOCKS)
-         && gi->granule.block_type == SHORT_TYPE)
-        || gfc->sv_qnt.substep_shaping & SUBSTEP_RESV_FULL)
-        return;
     (void) calc_noise(gi, l3_xmin, distort, &dummy, 0);
     for (j = 0; j < SAMPLES_PER_GRANULE; j++) {
         FLOAT   xr = 0.0;
@@ -1044,7 +1059,7 @@ outer_loop(lame_internal_flags * gfc, gr_info * const cod_info, const FLOAT * co
            const int ch, const int targ_bits)
 {                       /* maximum allowed bits */
     SessionConfig_t const *const cfg = &gfc->cfg;
-    int const restore_xrpow = (cfg->vbr == vbr_rh || cfg->vbr == vbr_mtrh || cfg->vbr == vbr_mt);
+    int const restore_xrpow = cfg->vbr != vbr_abr;
     gr_huffman best_huffman;
     gr_quant best_quant;
     int     best_is_current;
@@ -1192,7 +1207,7 @@ outer_loop(lame_internal_flags * gfc, gr_info * const cod_info, const FLOAT * co
         memcpy(xrpow, save_xrpow, sizeof(save_xrpow));
     /*  do the 'substep shaping'
      */
-    else if (gfc->sv_qnt.substep_shaping & SUBSTEP_TRUNCATE)
+    if ((cfg->vbr == vbr_off || cfg->vbr == vbr_abr) && truncates_spectrum(gfc, cod_info))
         trancate_smallspectrums(gfc, cod_info, l3_xmin, xrpow);
 
     return best_noise_info.over_count;
@@ -2087,6 +2102,148 @@ ABR_iteration_loop(lame_internal_flags * gfc, const FLOAT pe[2][2],
 
 
 
+/**
+ * \internal
+ * \brief Finds the granule and channel whose noisiest band is the furthest
+ *        above, or the least below, its allowed noise.
+ *
+ * \param cfg       the configuration of the session.
+ * \param open      which ones to look at.
+ * \param max_noise the noise of their noisiest bands.
+ * \param gr_out    receives the granule.
+ * \param ch_out    receives the channel.
+ * \return 1 if there is one, 0 if none is open.
+ */
+static int
+noisiest_granule(SessionConfig_t const *cfg, int const open[2][2], FLOAT const max_noise[2][2],
+                 int *gr_out, int *ch_out)
+{
+    int     gr, ch, found = 0;
+
+    for (gr = 0; gr < cfg->mode_gr; gr++) {
+        for (ch = 0; ch < cfg->channels_out; ch++) {
+            if (open[gr][ch] && (!found || max_noise[gr][ch] > max_noise[*gr_out][*ch_out])) {
+                *gr_out = gr;
+                *ch_out = ch;
+                found = 1;
+            }
+        }
+    }
+    return found;
+}
+
+/**
+ * \internal
+ * \brief Calculates the noise of the noisiest band of a granule and channel.
+ *
+ * \param gi      the granule and channel.
+ * \param l3_xmin the allowed noise of its bands.
+ * \return the noise relative to the allowed noise, as in calc_noise_result.
+ */
+static FLOAT
+noisiest_band(gr_info const *gi, FLOAT const *l3_xmin)
+{
+    FLOAT   distort[SFBMAX];
+    calc_noise_result noise;
+
+    (void) calc_noise(gi, l3_xmin, distort, &noise, 0);
+    return noise.max_noise;
+}
+
+/**
+ * \internal
+ * \brief Uses the bits of a CBR frame that the reservoir cannot take, which
+ *        would become padding, for finer step sizes.
+ *
+ * Each step goes to the granule and channel with the noisiest band, until no
+ * step fits any more.
+ *
+ * \param gfc       the encoder instance.
+ * \param mean_bits the bits of the frame for one granule.
+ */
+static void
+share_spare_bits(lame_internal_flags * gfc, int mean_bits)
+{
+    SessionConfig_t const *const cfg = &gfc->cfg;
+    cbr_granule const (*const kept)[2] = (cbr_granule const (*)[2]) gfc->sv_qnt.cbr_kept;
+    III_side_info_t *const l3_side = &gfc->l3_side;
+    int     spare = gfc->sv_enc.ResvSize + mean_bits * cfg->mode_gr - gfc->sv_enc.ResvMax;
+    int     bits[2][2];         /* the most that each one takes when it is finished */
+    int     granule_bits[2] = { 0, 0 };
+    int     open[2][2];
+    FLOAT   max_noise[2][2];
+    int     gr, ch, i;
+
+    if (spare <= 0)
+        return;
+
+    for (gr = 0; gr < cfg->mode_gr; gr++) {
+        for (ch = 0; ch < cfg->channels_out; ch++) {
+            gr_info *const gi = &l3_side->tt[gr][ch];
+            int const used = gi->huffman.part2_3_length + gi->quant.part2_length;
+            int     shares_scalefacs = 0;
+
+            /* a change of granule 0 can end the sharing of its scalefactors,
+               granule 1 then needs the bits for its own */
+            for (i = 0; gr == 1 && i < 4; i++)
+                shares_scalefacs |= l3_side->scfsi[ch][i];
+            bits[gr][ch] = used;
+            if (shares_scalefacs)
+                bits[gr][ch] += kept[gr][ch].quant.part2_length - gi->quant.part2_length;
+            spare -= bits[gr][ch] - used;
+            granule_bits[gr] += bits[gr][ch];
+
+            gfc->sv_enc.ResvSize += used;
+            gi->huffman = kept[gr][ch].huffman;
+            gi->quant = kept[gr][ch].quant;
+
+            open[gr][ch] = kept[gr][ch].can_refine;
+            if (open[gr][ch])
+                max_noise[gr][ch] = noisiest_band(gi, kept[gr][ch].l3_xmin);
+        }
+    }
+
+    /* the half steps belong to the search of a single granule */
+    memset(gfc->sv_qnt.pseudohalf, 0, sizeof(gfc->sv_qnt.pseudohalf));
+
+    while (spare > 0 && noisiest_granule(cfg, (int const (*)[2]) open,
+                                         (FLOAT const (*)[2]) max_noise, &gr, &ch)) {
+        gr_info *const gi = &l3_side->tt[gr][ch];
+        gr_huffman const huffman = gi->huffman;
+        gr_quant const quant = gi->quant;
+        int     length, more;
+
+        if (gi->quant.global_gain <= 0) {
+            open[gr][ch] = 0;
+            continue;
+        }
+        gi->quant.global_gain--;
+        length = count_bits(gfc, kept[gr][ch].xrpow, gi, 0);
+        more = Max(0, length + gi->quant.part2_length - bits[gr][ch]);
+        if (length + gi->quant.part2_length > MAX_BITS_PER_CHANNEL
+            || granule_bits[gr] + more > MAX_BITS_PER_GRANULE || more > spare) {
+            gi->huffman = huffman;
+            gi->quant = quant;
+            open[gr][ch] = 0;
+            continue;
+        }
+        gi->huffman.part2_3_length = length;
+        bits[gr][ch] += more;
+        granule_bits[gr] += more;
+        spare -= more;
+        max_noise[gr][ch] = noisiest_band(gi, kept[gr][ch].l3_xmin);
+    }
+
+    for (gr = 0; gr < cfg->mode_gr; gr++) {
+        for (ch = 0; ch < cfg->channels_out; ch++) {
+            iteration_finish_one(gfc, gr, ch);
+            assert(l3_side->tt[gr][ch].huffman.part2_3_length
+                   + l3_side->tt[gr][ch].quant.part2_length <= bits[gr][ch]);
+        }
+    }
+}
+
+
 /************************************************************************
  *
  *      CBR_iteration_loop()
@@ -2102,8 +2259,6 @@ CBR_iteration_loop(lame_internal_flags * gfc, const FLOAT pe[2][2],
                    const FLOAT ms_ener_ratio[2], const III_psy_ratio ratio[2][2])
 {
     SessionConfig_t const *const cfg = &gfc->cfg;
-    FLOAT   l3_xmin[SFBMAX];
-    FLOAT   xrpow[SAMPLES_PER_GRANULE];
     int     targ_bits[2];
     int     mean_bits, max_bits;
     int     gr, ch;
@@ -2125,25 +2280,34 @@ CBR_iteration_loop(lame_internal_flags * gfc, const FLOAT pe[2][2],
         }
 
         for (ch = 0; ch < cfg->channels_out; ch++) {
+            cbr_granule *const keep = &gfc->sv_qnt.cbr_kept[gr][ch];
+
             cod_info = &l3_side->tt[gr][ch];
+            keep->can_refine = 0;
 
             /*  init_outer_loop sets up cod_info, scalefac and xrpow
              */
             init_outer_loop(gfc, cod_info);
-            if (init_xrpow(gfc, cod_info, xrpow)) {
+            if (init_xrpow(gfc, cod_info, keep->xrpow)) {
                 /*  xr contains energy we will have to encode
                  *  calculate the masking abilities
                  *  find some good quantization in outer_loop
                  */
-                (void) calc_xmin(gfc, &ratio[gr][ch], cod_info, l3_xmin);
-                (void) outer_loop(gfc, cod_info, l3_xmin, xrpow, ch, targ_bits[ch]);
+                (void) calc_xmin(gfc, &ratio[gr][ch], cod_info, keep->l3_xmin);
+                (void) outer_loop(gfc, cod_info, keep->l3_xmin, keep->xrpow, ch, targ_bits[ch]);
+                /* the truncation used xrpow, and a finer step would undo it */
+                keep->can_refine = !truncates_spectrum(gfc, cod_info);
             }
+            keep->huffman = cod_info->huffman;
+            keep->quant = cod_info->quant;
 
             iteration_finish_one(gfc, gr, ch);
             assert(cod_info->huffman.part2_3_length <= MAX_BITS_PER_CHANNEL);
             assert(cod_info->huffman.part2_3_length <= targ_bits[ch]);
         }               /* for ch */
     }                   /* for gr */
+
+    share_spare_bits(gfc, mean_bits);
 
     ResvFrameEnd(gfc, mean_bits);
 }

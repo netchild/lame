@@ -100,6 +100,15 @@
 			        recordings can still be smaller. This includes the
 			        presets that use ABR, for example <i>--preset 128</i>
 			        and <i>--preset voice</i>.</span></li>
+			    <li><span class="quality">Fixed a regression of LAME 4.1:
+			        CBR left more bits unused than the versions before,
+			        mostly at high bitrates. When the bit reservoir is full,
+			        the bits that are left in a frame now make the parts
+			        finer where the noise is strongest. On average, our 30
+			        music samples at 320 kbps now use 99 percent of the bits
+			        instead of 90 percent, and keep more of the sound between
+			        16 and 19 kHz. Encoding is slightly slower. Reported and
+			        analyzed by Josh Fuller.</span></li>
 			    <li><span class="quality"><i>--vbr-old</i> lowers the masking
 			        thresholds of each granule by the amount calculated for
 			        this granule. The amount no longer comes from the frame

@@ -31,7 +31,7 @@ check_PROGRAMS = test_sanity test_get_audio_aiff test_get_audio_wav \
 	test_free_format test_encode_api test_resample_decision \
 	test_file_times test_decode_scale test_quantize_pe test_gain_analysis \
 	test_decoder_init_fail test_bitstream_reservoir test_lametag_room \
-	test_fft test_huffman_divide test_abr_bitrate
+	test_fft test_huffman_divide test_abr_bitrate test_cbr_bits
 
 # The vectorised routines exist only where the vector code was built, so there
 # is nothing to test otherwise.
@@ -510,6 +510,15 @@ test_abr_bitrate_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
 	-I$(top_builddir)
 test_abr_bitrate_LDFLAGS = -static
 test_abr_bitrate_LDADD = $(CMOCKA_LIBS) \
+	$(top_builddir)/libmp3lame/libmp3lame.la \
+	-lm
+
+# The bits of a CBR frame are read from the stream.
+test_cbr_bits_SOURCES = test_cbr_bits.c
+test_cbr_bits_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
+	-I$(top_srcdir)/include \
+	-I$(top_builddir)
+test_cbr_bits_LDADD = $(CMOCKA_LIBS) \
 	$(top_builddir)/libmp3lame/libmp3lame.la \
 	-lm
 

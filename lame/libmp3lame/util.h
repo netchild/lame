@@ -391,6 +391,18 @@ extern  "C" {
     };
 
 
+    /** \internal
+       \brief What the CBR loop keeps of a granule and channel, so that a finer
+       step size can be tried after the whole frame is quantized. */
+    typedef struct {
+        gr_huffman huffman;  /**< before iteration_finish_one() */
+        gr_quant quant;      /**< before iteration_finish_one() */
+        FLOAT   xrpow[SAMPLES_PER_GRANULE]; /**< matches the scalefactors of quant */
+        FLOAT   l3_xmin[SFBMAX]; /**< allowed noise */
+        int     can_refine;  /**< 0 if the granule has to stay as it is */
+    } cbr_granule;
+
+
     /* variables used by quantize.c */
     typedef struct {
         /* variables for nspsytune */
@@ -408,6 +420,8 @@ extern  "C" {
 
 
         char    bv_scf[SAMPLES_PER_GRANULE];
+
+        cbr_granule cbr_kept[2][2]; /* the current frame, by granule and channel */
     } QntStateVar_t;
 
 
