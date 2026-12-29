@@ -43,8 +43,6 @@
 
 /** @brief The most samples per channel that one test reads. */
 #define MAX_OUT (48000 * 2)
-/** @brief The size of a WAVE file's header as write_input() writes it. */
-#define WAVE_HEADER_BYTES 44
 /** @brief The level of the impulse in the input files. */
 #define IMPULSE 20000
 
@@ -76,22 +74,9 @@ write_input(char const *path, enum input_kind kind, int rate, int channels, shor
     int     i, ch;
 
     assert_non_null(f);
-    if (kind != RAW_16_BIT) {
-        unsigned char h[WAVE_HEADER_BYTES];
-        memcpy(h, "RIFF", 4);
-        put_le(h + 4, 36 + data, 4);
-        memcpy(h + 8, "WAVEfmt ", 8);
-        put_le(h + 16, 16, 4);
-        put_le(h + 20, kind == WAVE_FLOAT ? 3 : 1, 2);  /* IEEE float or PCM */
-        put_le(h + 22, (uint32_t) channels, 2);
-        put_le(h + 24, (uint32_t) rate, 4);
-        put_le(h + 28, (uint32_t) (rate * channels * bytes_per_sample), 4);
-        put_le(h + 32, (uint32_t) (channels * bytes_per_sample), 2);
-        put_le(h + 34, (uint32_t) (8 * bytes_per_sample), 2);
-        memcpy(h + 36, "data", 4);
-        put_le(h + 40, data, 4);
-        assert_int_equal(fwrite(h, 1, sizeof h, f), sizeof h);
-    }
+    if (kind != RAW_16_BIT)
+        write_wave_header(f, kind == WAVE_FLOAT ? WAVE_TAG_FLOAT : WAVE_TAG_PCM, channels, rate,
+                          bytes_per_sample, data);
     for (i = 0; i < frames; ++i)
         for (ch = 0; ch < channels; ++ch) {
             short const s = ch == 0 ? left[i] : right[i];

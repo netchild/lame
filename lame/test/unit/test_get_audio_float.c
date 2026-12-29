@@ -261,24 +261,11 @@ test_count_mono_input(void **state)
 static FILE *
 float_wave(int channels, const uint32_t *samples, int n, int reversed)
 {
-    unsigned char h[44];
     int     i;
     FILE   *f = tmpfile();
 
     assert_non_null(f);
-    memcpy(h, "RIFF", 4);
-    put_le(h + 4, (uint32_t) (36 + 4 * n), 4);
-    memcpy(h + 8, "WAVEfmt ", 8);
-    put_le(h + 16, 16, 4);
-    put_le(h + 20, 3, 2);                   /* IEEE float */
-    put_le(h + 22, (uint32_t) channels, 2);
-    put_le(h + 24, 44100, 4);
-    put_le(h + 28, (uint32_t) (44100 * 4 * channels), 4);
-    put_le(h + 32, (uint32_t) (4 * channels), 2);
-    put_le(h + 34, 32, 2);
-    memcpy(h + 36, "data", 4);
-    put_le(h + 40, (uint32_t) (4 * n), 4);
-    assert_int_equal(fwrite(h, 1, sizeof h, f), sizeof h);
+    write_wave_header(f, WAVE_TAG_FLOAT, channels, 44100, 4, (uint32_t) (4 * n));
     for (i = 0; i < n; ++i) {
         unsigned char s[4];
         if (reversed)

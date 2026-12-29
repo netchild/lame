@@ -65,7 +65,6 @@ static struct audio_reader reader;
 static FILE *
 stereo_wave(int bytes_per_sample, int cut)
 {
-    unsigned char h[44];
     int const is_float = bytes_per_sample == 4;
     uint32_t const left = is_float ? 0x3E800000u : 0x2000u;  /* 0.25 or 8192 */
     uint32_t const right = is_float ? 0xBE800000u : 0xE000u; /* -0.25 or -8192 */
@@ -73,19 +72,8 @@ stereo_wave(int bytes_per_sample, int cut)
     FILE   *f = tmpfile();
 
     assert_non_null(f);
-    memcpy(h, "RIFF", 4);
-    put_le(h + 4, (uint32_t) (36 + 2 * bytes_per_sample * CLAIMED_FRAMES), 4);
-    memcpy(h + 8, "WAVEfmt ", 8);
-    put_le(h + 16, 16, 4);
-    put_le(h + 20, is_float ? 3 : 1, 2);    /* IEEE float or PCM */
-    put_le(h + 22, 2, 2);
-    put_le(h + 24, 44100, 4);
-    put_le(h + 28, (uint32_t) (44100 * 2 * bytes_per_sample), 4);
-    put_le(h + 32, (uint32_t) (2 * bytes_per_sample), 2);
-    put_le(h + 34, (uint32_t) (8 * bytes_per_sample), 2);
-    memcpy(h + 36, "data", 4);
-    put_le(h + 40, (uint32_t) (2 * bytes_per_sample * CLAIMED_FRAMES), 4);
-    assert_int_equal(fwrite(h, 1, sizeof h, f), sizeof h);
+    write_wave_header(f, is_float ? WAVE_TAG_FLOAT : WAVE_TAG_PCM, 2, 44100, bytes_per_sample,
+                      (uint32_t) (2 * bytes_per_sample * CLAIMED_FRAMES));
     for (i = 0; i < WHOLE_FRAMES; ++i) {
         unsigned char s[8];
         put_le(s, left, bytes_per_sample);

@@ -1314,6 +1314,32 @@ get_audio16(audio_reader * reader, lame_t gfp, short buffer[2][FRAME_BUFFER_SAMP
     return read_frame(reader, gfp, &reader->pcm16, &dest, buffer[0], buffer[1]);
 }
 
+/**
+ * @internal
+ * @brief Reads one frame from an input with floating point samples, and
+ *        counts the samples above full scale.
+ *
+ * @param reader  the reader of the input file.
+ * @param gfp     the encoder instance, after @c lame_init_params().
+ * @param buffer  receives up to 1152 samples per channel.
+ * @return the number of samples per channel. 0 at the end of the input, and a
+ *         negative value on an error.
+ */
+static int
+read_frame_counted(audio_reader * reader, lame_t gfp, float buffer[2][FRAME_BUFFER_SAMPLES])
+{
+    frame_dest dest = { { NULL, NULL }, { NULL, NULL }, { NULL, NULL } };
+    int     n;
+
+    dest.f[0] = buffer[0];
+    dest.f[1] = buffer[1];
+    n = read_frame(reader, gfp, &reader->pcmf, &dest, buffer[0], buffer[1]);
+    if (n > 0)
+        reader->num_samples_above_full_scale +=
+            count_above_full_scale(gfp, buffer[0], buffer[1], n);
+    return n;
+}
+
 #ifdef HAVE_SOXR
 /**
  * @internal
@@ -1336,15 +1362,8 @@ read_source_float(audio_reader * reader, lame_t gfp, float buffer[2][FRAME_BUFFE
     int     ints[2][FRAME_BUFFER_SAMPLES];
     int     n, i;
 
-    if (reader->pcm_is_ieee_float) {
-        dest.f[0] = buffer[0];
-        dest.f[1] = buffer[1];
-        n = read_frame(reader, gfp, &reader->pcmf, &dest, buffer[0], buffer[1]);
-        if (n > 0)
-            reader->num_samples_above_full_scale +=
-                count_above_full_scale(gfp, buffer[0], buffer[1], n);
-        return n;
-    }
+    if (reader->pcm_is_ieee_float)
+        return read_frame_counted(reader, gfp, buffer);
     dest.i[0] = ints[0];
     dest.i[1] = ints[1];
     n = read_frame(reader, gfp, &reader->pcm32, &dest, ints[0], ints[1]);
@@ -1474,20 +1493,9 @@ read_resampled(audio_reader * reader, lame_t gfp, float buffer[2][FRAME_BUFFER_S
 int
 get_audio_float(audio_reader * reader, lame_t gfp, float buffer[2][FRAME_BUFFER_SAMPLES])
 {
-    frame_dest dest = { { NULL, NULL }, { NULL, NULL }, { NULL, NULL } };
-    int     n;
-
     if (reader->resampling)
         return read_resampled(reader, gfp, buffer);
-    dest.f[0] = buffer[0];
-    dest.f[1] = buffer[1];
-    n = read_frame(reader, gfp, &reader->pcmf, &dest, buffer[0], buffer[1]);
-
-    if (n < 0) {
-        return n;
-    }
-    reader->num_samples_above_full_scale += count_above_full_scale(gfp, buffer[0], buffer[1], n);
-    return n;
+    return read_frame_counted(reader, gfp, buffer);
 }
 
 /************************************************************************

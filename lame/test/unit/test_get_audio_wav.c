@@ -598,9 +598,6 @@ test_writer_big_endian(LAME_UNUSED void **state)
 
 /* --- 8 bit samples ----------------------------------------------------- */
 
-/** @brief The size of a canonical WAVE header with a 16 byte fmt chunk. */
-#define WAV_HEADER_BYTES 44
-
 /**
  * @brief An unsigned 8 bit WAV reads as the signed sample in the top byte of
  *        an int, with nothing below it: 0x80 is silence.
@@ -615,26 +612,13 @@ test_unsigned_8bit_samples(void **state)
 {
     static const unsigned char samples[] = { 0x80, 0x80, 0x00, 0xFF, 0x81, 0x7F };
     static const int expected[3][2] = { { 0, 0 }, { -128, 127 }, { 1, -1 } };
-    unsigned char h[WAV_HEADER_BYTES];
     int     buffer[2][1152];
     lame_t  gfp = *state;
     FILE   *f = tmpfile();
     int     n, i;
 
     assert_non_null(f);
-    memcpy(h, "RIFF", 4);
-    put_le(h + 4, (uint32_t) (WAV_HEADER_BYTES - 8 + sizeof samples), 4);
-    memcpy(h + 8, "WAVEfmt ", 8);
-    put_le(h + 16, 16, 4);
-    put_le(h + 20, 1, 2);       /* PCM */
-    put_le(h + 22, 2, 2);
-    put_le(h + 24, 44100, 4);
-    put_le(h + 28, 44100 * 2, 4);
-    put_le(h + 32, 2, 2);
-    put_le(h + 34, 8, 2);
-    memcpy(h + 36, "data", 4);
-    put_le(h + 40, (uint32_t) sizeof samples, 4);
-    assert_int_equal(fwrite(h, 1, sizeof h, f), sizeof h);
+    write_wave_header(f, WAVE_TAG_PCM, 2, 44100, 1, (uint32_t) sizeof samples);
     assert_int_equal(fwrite(samples, 1, sizeof samples, f), sizeof samples);
     rewind(f);
 
