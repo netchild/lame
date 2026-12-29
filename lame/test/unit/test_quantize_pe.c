@@ -9,8 +9,9 @@
  * that the bit allocation gets can be far outside the range of an int. These
  * tests call internal symbols, so the test links the static archive.
  *
- * The file also tests the masking adjustment, which changes the entropy, and
- * the weights of the highpass on the MDCT lines.
+ * The file also tests the masking adjustment, which changes the entropy, the
+ * weights of the highpass on the MDCT lines, and the search for the step size
+ * of the VBR code. That search is static, so the file includes vbrquantize.c.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -35,6 +36,8 @@
 #include "lame_global_flags.h"
 #include "quantize_pvt.h"
 #include "reservoir.h"
+
+#include "vbrquantize.c"
 
 /**
  * @brief Checks that bits_in_range() truncates a count inside the range. It
@@ -224,6 +227,91 @@ test_highpass_weights(LAME_UNUSED void **state)
     }
 }
 
+/**
+ * @brief Checks which step size search each quality setting selects in the
+ *        current VBR mode.
+ *
+ * @param state cmocka fixture state (unused).
+ */
+static void
+test_step_search_of_quality(LAME_UNUSED void **state)
+{
+    static const step_search_t expected[] = {
+        STEP_SEARCH_FULL, STEP_SEARCH_FULL, STEP_SEARCH_FULL, STEP_SEARCH_FULL, STEP_SEARCH_FULL,
+        STEP_SEARCH_FROM_GUESS, STEP_SEARCH_FROM_GUESS,
+        STEP_GUESS_ONLY, STEP_GUESS_ONLY, STEP_GUESS_ONLY
+    };
+    int     q;
+
+    for (q = 0; q < (int) dimension_of(expected); q++) {
+        lame_t  gf = lame_init();
+
+        assert_non_null(gf);
+        assert_int_equal(lame_set_VBR(gf, vbr_mtrh), 0);
+        assert_int_equal(lame_set_quality(gf, q), 0);
+        assert_true(lame_init_params(gf) >= 0);
+        assert_int_equal(gf->internal_flags->cfg.vbr_step_search, expected[q]);
+        lame_close(gf);
+    }
+}
+
+/** @brief The number of lines of the bands in the step size search test. */
+#define SEARCH_LINES 32
+
+/**
+ * @brief Checks the step size that the search from the guess finds.
+ *
+ * The bands are random, over a wide range of levels and allowed noise. The
+ * result must not lie below the smallest step size. Above it, it must be
+ * without distortion, and the next larger step size must have distortion.
+ * The test counts the cases where the result lies between the limits, so that
+ * it cannot pass on the limits alone.
+ *
+ * @param state cmocka fixture state (unused).
+ */
+static void
+test_search_from_guess(LAME_UNUSED void **state)
+{
+    lame_t  gf = lame_init();
+    vector_impl_t impl;
+    int     k, inside = 0;
+
+    assert_non_null(gf);
+    assert_true(lame_init_params(gf) >= 0); /* fills the tables of the noise calculation */
+    impl = vector_implementation(gf->internal_flags);
+    srand(1);
+    for (k = 0; k < 20000; k++) {
+        FLOAT   xr[SEARCH_LINES], xr34[SEARCH_LINES], max_xr34 = 0, xmin;
+        unsigned int const bw = 3 + (unsigned int) rand() % (SEARCH_LINES - 2);
+        double const level = pow(10.0, rand() % 9 - 3);
+        uint8_t lowest, found;
+        unsigned int i;
+
+        for (i = 0; i < bw; i++) {
+            xr[i] = (FLOAT) (level * (rand() / (double) RAND_MAX - 0.5));
+            xr34[i] = (FLOAT) pow(fabs(xr[i]), 0.75);
+            max_xr34 = Max(max_xr34, xr34[i]);
+        }
+        xmin = (FLOAT) (level * level * bw * pow(10.0, -(rand() % 80) / 10.0));
+        lowest = find_lowest_scalefac(max_xr34);
+        found = find_scalefac_from_guess_x34(xr, xr34, xmin, bw, lowest, impl);
+        assert_true(found >= lowest);
+        if (found > lowest) {
+            calc_noise_cache_t cache[GLOBAL_GAIN_MAX + 1];
+
+            memset(cache, 0, sizeof cache);
+            assert_false(tri_calc_sfb_noise_x34(xr, xr34, xmin, bw, found, cache, impl));
+            if (found < GLOBAL_GAIN_MAX) {
+                assert_true(tri_calc_sfb_noise_x34(xr, xr34, xmin, bw, (uint8_t) (found + 1), cache,
+                                                   impl));
+                inside++;
+            }
+        }
+    }
+    assert_true(inside > 5000);
+    lame_close(gf);
+}
+
 /** @brief Runs the perceptual entropy tests. */
 int
 main(void)
@@ -233,6 +321,8 @@ main(void)
         cmocka_unit_test(test_on_pe_extreme_entropy),
         cmocka_unit_test(test_masking_adjustment_before_the_first_frame),
         cmocka_unit_test(test_highpass_weights),
+        cmocka_unit_test(test_step_search_of_quality),
+        cmocka_unit_test(test_search_from_guess),
     };
     return cmocka_run_group_tests(tests, NULL, NULL);
 }

@@ -422,6 +422,13 @@ extern  "C" {
     } RpgResult_t;
 
 
+    /** @internal @brief How the VBR code finds the quantization step size of a band. */
+    typedef enum {
+        STEP_SEARCH_FULL,       /**< search the whole range */
+        STEP_SEARCH_FROM_GUESS, /**< search around a guess from the allowed noise */
+        STEP_GUESS_ONLY         /**< take the guess, do not calculate the noise */
+    } step_search_t;
+
     typedef struct {
         int     version;     /* 0=MPEG-2/2.5  1=MPEG-1               */
         int     samplerate_index;
@@ -445,6 +452,7 @@ extern  "C" {
 
 
         int     full_outer_loop; /* 0 = stop early after 0 distortion found. 1 = full search */
+        step_search_t vbr_step_search; /* how vbr_mtrh finds the step size of a band */
 
         int     lowpassfreq;
         int     highpassfreq;

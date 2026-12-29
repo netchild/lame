@@ -412,6 +412,68 @@ find_scalefac_x34(const FLOAT * xr, const FLOAT * xr34, FLOAT l3_xmin, unsigned 
 }
 
 
+/**
+ * \internal
+ * \brief Finds a step size of a band without distortion, starting at the
+ *        guess of guess_scalefac_x34().
+ *
+ * It moves away from the guess in growing steps until it has one step size
+ * that is good and a larger one that is not, then halves the distance. The
+ * noise does not always grow with the step size. So the result can differ from
+ * the one of find_scalefac_x34().
+ *
+ * \param xr       the spectral lines of the band.
+ * \param xr34     the same lines, raised to the power 3/4.
+ * \param l3_xmin  the noise that the band can hide.
+ * \param bw       the number of lines.
+ * \param sf_min   the smallest step size that the band can use.
+ * \param impl     the vector implementation to use.
+ * \return the step size, \p sf_min if no larger one is without distortion.
+ */
+static  uint8_t
+find_scalefac_from_guess_x34(const FLOAT * xr, const FLOAT * xr34, FLOAT l3_xmin, unsigned int bw,
+                             uint8_t sf_min, vector_impl_t impl)
+{
+    calc_noise_cache_t did_it[GLOBAL_GAIN_MAX + 1];
+    int     good, bad, distance = 1;
+    int     guess;
+
+    if (sf_min >= GLOBAL_GAIN_MAX)
+        return GLOBAL_GAIN_MAX;
+    guess = guess_scalefac_x34(xr, xr34, l3_xmin, bw, (uint8_t) (sf_min + 1), impl);
+    memset(did_it, 0, sizeof(did_it));
+    if (tri_calc_sfb_noise_x34(xr, xr34, l3_xmin, bw, (uint8_t) guess, did_it, impl)) {
+        bad = guess;
+        good = Max(bad - distance, sf_min);
+        while (good > sf_min
+               && tri_calc_sfb_noise_x34(xr, xr34, l3_xmin, bw, (uint8_t) good, did_it, impl)) {
+            bad = good;
+            distance *= 2;
+            good = Max(bad - distance, sf_min);
+        }
+    }
+    else {
+        good = guess;
+        bad = Min(good + distance, GLOBAL_GAIN_MAX + 1);
+        while (bad <= GLOBAL_GAIN_MAX
+               && !tri_calc_sfb_noise_x34(xr, xr34, l3_xmin, bw, (uint8_t) bad, did_it, impl)) {
+            good = bad;
+            distance *= 2;
+            bad = Min(good + distance, GLOBAL_GAIN_MAX + 1);
+        }
+    }
+    while (bad - good > 1) {
+        int const middle = (good + bad) / 2;
+
+        if (tri_calc_sfb_noise_x34(xr, xr34, l3_xmin, bw, (uint8_t) middle, did_it, impl))
+            bad = middle;
+        else
+            good = middle;
+    }
+    return (uint8_t) good;
+}
+
+
 
 /***********************************************************************
  *
@@ -469,18 +531,6 @@ block_sf(algo_t * that, const FLOAT l3_xmin[SFBMAX], int vbrsf[SFBMAX], int vbrs
         if (sfb < psymax && w > 2) { /* mpeg2.5 at 8 kHz doesn't use all scalefactors, unused have width 2 */
             if (energy_above_cutoff[sfb]) {
                 m2 = that->find(&xr[j], &xr34_orig[j], l3_xmin[sfb], l, m1, impl);
-#if 0
-                if (0) {
-                    /*  Robert Hegemann 2007-09-29:
-                     *  It seems here is some more potential for speed improvements.
-                     *  Current find method does 11-18 quantization calculations.
-                     *  Using a "good guess" may help to reduce this amount.
-                     */
-                    uint8_t guess = calc_scalefac(l3_xmin[sfb], l);
-                    DEBUGF(that->gfc, "sfb=%3d guess=%3d found=%3d diff=%3d\n", sfb, guess, m2,
-                           m2 - guess);
-                }
-#endif
                 if (maxsf < m2) {
                     maxsf = m2;
                 }
@@ -1342,6 +1392,10 @@ static void
 setup_granules(lame_internal_flags * gfc, algo_t that_[2][2], const FLOAT xr34orig[2][2][SAMPLES_PER_GRANULE],
                const int max_bits[2][2], vbr_budget_t * bud)
 {
+    /* in the order of step_search_t */
+    static const find_sf_f find_functions[] = {
+        find_scalefac_x34, find_scalefac_from_guess_x34, guess_scalefac_x34
+    };
     SessionConfig_t const *const cfg = &gfc->cfg;
     int const ngr = cfg->mode_gr;
     int const nch = cfg->channels_out;
@@ -1356,7 +1410,7 @@ setup_granules(lame_internal_flags * gfc, algo_t that_[2][2], const FLOAT xr34or
             bud->use_ch[gr][ch] = 0;
             bud->max_gr[gr] += max_bits[gr][ch];
             bud->max_fr += max_bits[gr][ch];
-            that_[gr][ch].find = (cfg->full_outer_loop < 0) ? guess_scalefac_x34 : find_scalefac_x34;
+            that_[gr][ch].find = find_functions[cfg->vbr_step_search];
             that_[gr][ch].gfc = gfc;
             that_[gr][ch].cod_info = &gfc->l3_side.tt[gr][ch];
             that_[gr][ch].xr34orig = xr34orig[gr][ch];

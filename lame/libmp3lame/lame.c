@@ -364,21 +364,23 @@ lame_init_qval(lame_global_flags * gfp)
     /* One row for each quality setting, 0 (best) to 9 (fastest).
        noise_shaping: 1 turns it on, unless the caller chose a level, and
        sets subblock_gain if the caller left it unset; 0 turns it off.
-       substep: the substep_shaping, if the caller left it at 0. */
+       substep: the substep_shaping, if the caller left it at 0.
+       step_search: for vbr_mt and vbr_mtrh. */
     static const struct {
         signed char noise_shaping, substep, amp, stop, best_huffman, full_outer_loop;
+        step_search_t step_search;
     } qval[10] = {
-        /*    ns  substep amp stop huffman outer */
-        /* 0 */ {1, 2, 2, 1, 2, 1},
-        /* 1 */ {1, 2, 2, 1, 1, 0},
-        /* 2 */ {1, 2, 1, 1, 1, 0},
-        /* 3 */ {1, 0, 1, 1, 1, 0},
-        /* 4 */ {1, 0, 0, 0, 1, 0},
-        /* 5 */ {1, 0, 0, 0, 0, 0},
-        /* 6 */ {1, 0, 0, 0, 0, 0},
-        /* 7 */ {0, 0, 0, 0, 0, 0},  /* psymodel for short blocks and m/s switching, no noise shaping */
-        /* 8 */ {0, 0, 0, 0, 0, 0},  /* not used: 8 becomes 7 */
-        /* 9 */ {0, 0, 0, 0, 0, 0}   /* no psymodel, no noise shaping */
+        /*    ns  substep amp stop huffman outer step search */
+        /* 0 */ {1, 2, 2, 1, 2, 1, STEP_SEARCH_FULL},
+        /* 1 */ {1, 2, 2, 1, 1, 0, STEP_SEARCH_FULL},
+        /* 2 */ {1, 2, 1, 1, 1, 0, STEP_SEARCH_FULL},
+        /* 3 */ {1, 0, 1, 1, 1, 0, STEP_SEARCH_FULL},
+        /* 4 */ {1, 0, 0, 0, 1, 0, STEP_SEARCH_FULL},
+        /* 5 */ {1, 0, 0, 0, 0, 0, STEP_SEARCH_FROM_GUESS},
+        /* 6 */ {1, 0, 0, 0, 0, 0, STEP_SEARCH_FROM_GUESS},
+        /* 7 */ {0, 0, 0, 0, 0, 0, STEP_GUESS_ONLY},  /* psymodel for short blocks and m/s switching, no noise shaping */
+        /* 8 */ {0, 0, 0, 0, 0, 0, STEP_GUESS_ONLY},  /* not used: 8 becomes 7 */
+        /* 9 */ {0, 0, 0, 0, 0, 0, STEP_GUESS_ONLY}   /* no psymodel, no noise shaping */
     };
     int     q = gfp->quality;
 
@@ -403,9 +405,7 @@ lame_init_qval(lame_global_flags * gfp)
     cfg->noise_shaping_stop = qval[q].stop;
     cfg->use_best_huffman = qval[q].best_huffman;
     cfg->full_outer_loop = qval[q].full_outer_loop;
-    if (q == 7 && (cfg->vbr == vbr_mt || cfg->vbr == vbr_mtrh)) {
-        cfg->full_outer_loop = -1;
-    }
+    cfg->vbr_step_search = qval[q].step_search;
 
     /*  Amplified noise shaping degrades CBR and ABR instead of improving them,
      *  which is why the faster quality settings, the ones that leave it off,
