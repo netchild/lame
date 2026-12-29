@@ -1178,7 +1178,7 @@ presets_longinfo_dm(FILE * msgfp)
             "phon+    => 24kbps/mono   120 Hz to 7 kHz\n"
             "lw       => 24kbps/mono   50 Hz to 4.5 kHz, sample rate 16 kHz\n"
             "mw-eu    => 24kbps/mono   50 Hz to 6.3 kHz\n"
-            "sw       => 24kbps/mono   150 Hz to 4.5 kHz, sample rate 16 kHz\n"
+            "sw       => 24kbps/mono   130 Hz to 4.5 kHz, sample rate 16 kHz\n"
             "mw-us    => 40kbps/mono   50 Hz to 10 kHz\n"
             "voice    => 56kbps/mono   above 120 Hz\n"
             "fm/radio => 112kbps       above 30 Hz\n"
@@ -1215,7 +1215,7 @@ static const preset_alias preset_aliases[] = {
     { "phon+", 24, 1, 7000, 95, 50, 0 },
     { "lw", 24, 1, 4500, 18, 50, 16000 },
     { "mw-eu", 24, 1, 6300, 18, 50, 0 },
-    { "sw", 24, 1, 4500, 118, 50, 16000 },
+    { "sw", 24, 1, 4500, 68, 100, 16000 },
     { "mw-us", 40, 1, 10000, 18, 50, 0 },
     { "voice", 56, 1, 0, 95, 50, 0 },
     { "fm", 112, 0, 0, 11, 30, 0 }, { "radio", 112, 0, 0, 11, 30, 0 },

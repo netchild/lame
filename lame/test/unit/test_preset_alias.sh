@@ -74,7 +74,7 @@ phone;8;MDCT;200 Hz - 250 Hz;3387 Hz - 3484 Hz
 phon+;16;MDCT;95 Hz - 145 Hz;7032 Hz - 7226 Hz
 lw;16;MDCT;18 Hz - 68 Hz;4452 Hz - 4645 Hz
 mw-eu;16;MDCT;18 Hz - 68 Hz;6258 Hz - 6452 Hz
-sw;16;MDCT;118 Hz - 168 Hz;4452 Hz - 4645 Hz
+sw;16;MDCT;68 Hz - 168 Hz;4452 Hz - 4645 Hz
 mw-us;24;MDCT;18 Hz - 68 Hz;9774 Hz - 10065 Hz
 voice;32;MDCT;95 Hz - 145 Hz;-
 fm;44.1;MDCT;11 Hz - 41 Hz;-
