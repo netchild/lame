@@ -22,6 +22,7 @@
 #ifndef LAME_BITSTREAM_H
 #define LAME_BITSTREAM_H
 
+int     get_frame_bytes(SessionConfig_t const *cfg, int kbps, int pad);
 int     getframebits(const lame_internal_flags * gfc);
 
 int     format_bitstream(lame_internal_flags * gfc);

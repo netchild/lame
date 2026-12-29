@@ -260,7 +260,7 @@ InitVbrTag(lame_global_flags * gfp)
     /* make sure LAME Header fits into Frame
      */
     {
-        int     total_frame_size = ((cfg->version + 1) * 72000 * kbps_header) / cfg->samplerate_out;
+        int     total_frame_size = get_frame_bytes(cfg, kbps_header, 0);
         int     header_size = (cfg->sideinfo_len + LAMEHEADERSIZE);
         gfc->VBR_seek_table.TotalFrameSize = total_frame_size;
         if (total_frame_size < header_size || total_frame_size > MAXFRAMESIZE) {

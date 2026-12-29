@@ -37,6 +37,25 @@
 #include "lame_global_flags.h"
 
 
+/** \internal \brief The most main_data_begin can hold in MPEG-1, where it has 9 bits. */
+#define MAX_MAIN_DATA_BEGIN_MPEG1 511
+/** \internal \brief The same in MPEG-2 and 2.5, where it has 8 bits. */
+#define MAX_MAIN_DATA_BEGIN_MPEG2 255
+
+/**
+ * \internal
+ * \brief Returns the most main data that a frame can take from the frames
+ *        before it.
+ * \param cfg  the session; its MPEG version is used.
+ * \return the size in bytes.
+ */
+int
+max_main_data_begin(SessionConfig_t const *const cfg)
+{
+    return cfg->version == 1 ? MAX_MAIN_DATA_BEGIN_MPEG1 : MAX_MAIN_DATA_BEGIN_MPEG2;
+}
+
+
 /*
   ResvFrameBegin:
   Called (repeatedly) at the beginning of a frame. Updates the maximum
@@ -134,8 +153,7 @@ ResvFrameBegin(lame_internal_flags * gfc, int *mean_bits)
  *
  */
 
-    /* main_data_begin has 9 bits in MPEG-1, 8 bits MPEG-2 */
-    resvLimit = (8 * 256) * cfg->mode_gr - 8;
+    resvLimit = 8 * max_main_data_begin(cfg);
 
     /* maximum allowed frame size.  dont use more than this number of
        bits, even if the frame has the space for them: */

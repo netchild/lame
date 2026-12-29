@@ -45,7 +45,7 @@
 #include "machine.h"
 #include "encoder.h"
 #include "util.h"
-#include "bitstream.h"  /* because of compute_flushbits */
+#include "bitstream.h"
 
 #include "set_get.h"
 #include "obsolete_api.h"
@@ -4368,8 +4368,7 @@ calc_maximum_input_samples_for_buffer_size(lame_internal_flags const* gfc, size_
         kbps = cfg->avg_bitrate;
     }
     {
-        int const pad = 1;
-        int const bpf = ((cfg->version + 1) * 72000 * kbps / cfg->samplerate_out + pad);
+        int const bpf = get_frame_bytes(cfg, kbps, 1);
         /* What the stream already holds goes out first: after
            lame_init_params() that is the ID3v2 tag and the Xing/LAME frame. */
         size_t const pending = gfc->bs.buf_byte_idx >= 0 ? (size_t) gfc->bs.buf_byte_idx + 1 : 0;

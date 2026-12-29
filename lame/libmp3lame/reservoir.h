@@ -22,6 +22,7 @@
 #ifndef LAME_RESERVOIR_H
 #define LAME_RESERVOIR_H
 
+int     max_main_data_begin(SessionConfig_t const *cfg);
 int     ResvFrameBegin(lame_internal_flags * gfc, int *mean_bits);
 void    ResvMaxBits(lame_internal_flags * gfc, int mean_bits, int *targ_bits, int *extra_bits,
                     int gr0_spent);

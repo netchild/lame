@@ -49,6 +49,7 @@
 #include "gain_analysis.h"
 #include "bitstream.h"
 #include "quantize_pvt.h"
+#include "reservoir.h"
 #include "set_get.h"
 #include "obsolete_api.h"
 #include "quantize.h"
@@ -476,8 +477,7 @@ default_lowpass(int const x[11], double fallback, int VBR_q, float VBR_q_frac)
 static int
 mean_bits_per_granule(SessionConfig_t const *const cfg, int kbps)
 {
-    int const frame_bits = 8 * ((cfg->version + 1) * 72000 * kbps
-                                / cfg->samplerate_out);
+    int const frame_bits = 8 * get_frame_bytes(cfg, kbps, 0);
 
     return (frame_bits - 8 * cfg->sideinfo_len) / cfg->mode_gr;
 }
@@ -519,27 +519,8 @@ lowest_usable_free_format_bitrate(SessionConfig_t const *const cfg)
 #define FLUSH_BUFFER_FREE_FORMAT_EXTRA 2048
 /** \internal \brief The size of an ID3v1 tag, which the flush writes, bytes. */
 #define ID3V1_TAG_BYTES 128
-/** \internal \brief The most bytes of main data that a frame can take from the
- *  frames before it in MPEG-1: main_data_begin has 9 bits. */
-#define MAX_MAIN_DATA_BEGIN_MPEG1 511
-/** \internal \brief The same for MPEG-2 and 2.5, where main_data_begin has
- *  8 bits. */
-#define MAX_MAIN_DATA_BEGIN_MPEG2 255
 
 static int calcNeeded(SessionConfig_t const * cfg);
-
-/**
- * \internal
- * \brief Returns the bytes of a frame, padding included.
- * \param cfg   the session; its MPEG version and output rate are used.
- * \param kbps  the frame's bitrate.
- * \return the size of the frame in bytes.
- */
-static int
-frame_bytes(SessionConfig_t const *const cfg, int kbps)
-{
-    return (cfg->version + 1) * 72000 * kbps / cfg->samplerate_out + 1;
-}
 
 /**
  * \internal
@@ -553,7 +534,7 @@ static int
 flush_buffer_promised(SessionConfig_t const *const cfg)
 {
     if (cfg->free_format)
-        return 8 * frame_bytes(cfg, cfg->avg_bitrate) + FLUSH_BUFFER_FREE_FORMAT_EXTRA
+        return 8 * get_frame_bytes(cfg, cfg->avg_bitrate, 1) + FLUSH_BUFFER_FREE_FORMAT_EXTRA
             + ID3V1_TAG_BYTES;
     return FLUSH_BUFFER_STANDARD;
 }
@@ -581,8 +562,7 @@ flush_bytes_most(SessionConfig_t const *const cfg)
     double const pending = calcNeeded(cfg) - 1 + MDCTDELAY + resampler_owed_most(cfg) + 1;
     double const frames = floor((pending + SAMPLES_PER_GRANULE - 1) / frame_samples) + 1;
 
-    return frames * frame_bytes(cfg, kbps)
-        + (cfg->version == 1 ? MAX_MAIN_DATA_BEGIN_MPEG1 : MAX_MAIN_DATA_BEGIN_MPEG2)
+    return frames * get_frame_bytes(cfg, kbps, 1) + max_main_data_begin(cfg)
         + cfg->sideinfo_len + ID3V1_TAG_BYTES;
 }
 

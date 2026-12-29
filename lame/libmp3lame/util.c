@@ -162,17 +162,34 @@ free_init_state(lame_internal_flags * const gfc)
 }
 
 
-void
-freegfc(lame_internal_flags * const gfc)
-{                       /* bit stream structure */
-    if (gfc == 0) return;
-
+/**
+ * \internal
+ * \brief Deletes the resampler, if there is one.
+ *
+ * In a build without libsoxr, the function does nothing.
+ *
+ * \param gfc the encoder's internal state.
+ */
+static void
+resampler_delete(lame_internal_flags * gfc)
+{
 #ifdef HAVE_SOXR
     if (gfc->sv_enc.resampler != NULL) {
         soxr_delete(gfc->sv_enc.resampler);
         gfc->sv_enc.resampler = NULL;
     }
+#else
+    (void) gfc;
 #endif
+}
+
+
+void
+freegfc(lame_internal_flags * const gfc)
+{                       /* bit stream structure */
+    if (gfc == 0) return;
+
+    resampler_delete(gfc);
 
     if (gfc->bs.buf != NULL) {
         free(gfc->bs.buf);
@@ -559,10 +576,7 @@ resampler_init(lame_internal_flags * gfc)
     soxr_runtime_spec_t const runtime = soxr_runtime_spec(1);
     soxr_error_t error = NULL;
 
-    if (gfc->sv_enc.resampler != NULL) {
-        soxr_delete(gfc->sv_enc.resampler);
-        gfc->sv_enc.resampler = NULL;
-    }
+    resampler_delete(gfc);
     if (!isResamplingNecessary(cfg))
         return 0;
     gfc->sv_enc.resampler = soxr_create(cfg->samplerate_in, cfg->samplerate_out,

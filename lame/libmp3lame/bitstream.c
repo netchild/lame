@@ -54,10 +54,18 @@
 
 
 
-static int
-calcFrameLength(SessionConfig_t const *const cfg, int kbps, int pad)
+/**
+ * \internal
+ * \brief Returns the size of a frame.
+ * \param cfg   the session; its MPEG version and output rate are used.
+ * \param kbps  the frame's bitrate.
+ * \param pad   1 for a padded frame, else 0.
+ * \return the size in bytes.
+ */
+int
+get_frame_bytes(SessionConfig_t const *const cfg, int kbps, int pad)
 {
-  return 8 * ((cfg->version + 1) * 72000 * kbps / cfg->samplerate_out + pad);
+    return (cfg->version + 1) * 72000 * kbps / cfg->samplerate_out + pad;
 }
 
 
@@ -81,7 +89,7 @@ getframebits(const lame_internal_flags * gfc)
 
     /* main encoding routine toggles padding on and off */
     /* one Layer3 Slot consists of 8 bits */
-    return calcFrameLength(cfg, bit_rate, eov->padding);
+    return 8 * get_frame_bytes(cfg, bit_rate, eov->padding);
 }
 
 int
@@ -91,7 +99,7 @@ get_max_frame_buffer_size_by_constraint(SessionConfig_t const * cfg, int constra
     if (cfg->free_format && cfg->avg_bitrate > 320) {
         /* in freeformat the buffer is constant */
         if (constraint == MDB_STRICT_ISO) {
-            maxmp3buf = calcFrameLength(cfg, cfg->avg_bitrate, 0);
+            maxmp3buf = 8 * get_frame_bytes(cfg, cfg->avg_bitrate, 0);
         }
         else {
             /* maximum allowed bits per granule are 7680 */
@@ -115,7 +123,7 @@ get_max_frame_buffer_size_by_constraint(SessionConfig_t const * cfg, int constra
             maxmp3buf = 8 * 1440;
             break;
         case MDB_STRICT_ISO:
-            maxmp3buf = calcFrameLength(cfg, max_kbps, 0);
+            maxmp3buf = 8 * get_frame_bytes(cfg, max_kbps, 0);
             break;
         case MDB_MAXIMUM:
             maxmp3buf = 7680 * (cfg->version + 1);
