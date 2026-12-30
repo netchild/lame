@@ -141,11 +141,11 @@ am__uninstall_files_from_dir = { \
   }
 am__installdirs = "$(DESTDIR)$(libdir)" "$(DESTDIR)$(pkgconfigdir)"
 LTLIBRARIES = $(lib_LTLIBRARIES)
-am_libmp3lame_la_OBJECTS = VbrTag.lo bitstream.lo encoder.lo fft.lo \
-	gain_analysis.lo id3tag.lo lame.lo newmdct.lo presets.lo \
-	psymodel.lo quantize.lo quantize_pvt.lo reservoir.lo \
-	set_get.lo tables.lo takehiro.lo util.lo vbrquantize.lo \
-	version.lo mpglib_interface.lo
+am_libmp3lame_la_OBJECTS = VbrTag.lo bitstream.lo count_bits.lo \
+	encoder.lo fft.lo gain_analysis.lo huffman_search.lo id3tag.lo \
+	lame.lo newmdct.lo presets.lo psymodel.lo quantize.lo \
+	quantize_pvt.lo reservoir.lo scalefac.lo set_get.lo tables.lo \
+	util.lo vbrquantize.lo version.lo mpglib_interface.lo
 libmp3lame_la_OBJECTS = $(am_libmp3lame_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
@@ -172,14 +172,15 @@ DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir)
 depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__maybe_remake_depfiles = depfiles
 am__depfiles_remade = ./$(DEPDIR)/VbrTag.Plo ./$(DEPDIR)/bitstream.Plo \
-	./$(DEPDIR)/encoder.Plo ./$(DEPDIR)/fft.Plo \
-	./$(DEPDIR)/gain_analysis.Plo ./$(DEPDIR)/id3tag.Plo \
+	./$(DEPDIR)/count_bits.Plo ./$(DEPDIR)/encoder.Plo \
+	./$(DEPDIR)/fft.Plo ./$(DEPDIR)/gain_analysis.Plo \
+	./$(DEPDIR)/huffman_search.Plo ./$(DEPDIR)/id3tag.Plo \
 	./$(DEPDIR)/lame.Plo ./$(DEPDIR)/mpglib_interface.Plo \
 	./$(DEPDIR)/newmdct.Plo ./$(DEPDIR)/presets.Plo \
 	./$(DEPDIR)/psymodel.Plo ./$(DEPDIR)/quantize.Plo \
 	./$(DEPDIR)/quantize_pvt.Plo ./$(DEPDIR)/reservoir.Plo \
-	./$(DEPDIR)/set_get.Plo ./$(DEPDIR)/tables.Plo \
-	./$(DEPDIR)/takehiro.Plo ./$(DEPDIR)/util.Plo \
+	./$(DEPDIR)/scalefac.Plo ./$(DEPDIR)/set_get.Plo \
+	./$(DEPDIR)/tables.Plo ./$(DEPDIR)/util.Plo \
 	./$(DEPDIR)/vbrquantize.Plo ./$(DEPDIR)/version.Plo
 am__mv = mv -f
 AM_JOBSERVER_no =
@@ -471,9 +472,11 @@ EXTRA_DIST = \
 libmp3lame_la_SOURCES = \
         VbrTag.c \
 	bitstream.c \
+	count_bits.c \
 	encoder.c \
 	fft.c \
 	gain_analysis.c \
+	huffman_search.c \
         id3tag.c \
         lame.c \
         newmdct.c \
@@ -482,9 +485,9 @@ libmp3lame_la_SOURCES = \
 	quantize.c \
 	quantize_pvt.c \
 	reservoir.c \
+	scalefac.c \
 	set_get.c \
 	tables.c \
-	takehiro.c \
 	util.c \
 	vbrquantize.c \
 	version.c \
@@ -626,9 +629,11 @@ distclean-compile:
 
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/VbrTag.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/bitstream.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/count_bits.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/encoder.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/fft.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/gain_analysis.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/huffman_search.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/id3tag.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/lame.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/mpglib_interface.Plo@am__quote@ # am--include-marker
@@ -638,9 +643,9 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/quantize.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/quantize_pvt.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/reservoir.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/scalefac.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/set_get.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/tables.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/takehiro.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/util.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/vbrquantize.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/version.Plo@am__quote@ # am--include-marker
@@ -966,9 +971,11 @@ clean-am: clean-generic clean-libLTLIBRARIES clean-libtool \
 distclean: distclean-recursive
 	-rm -f ./$(DEPDIR)/VbrTag.Plo
 	-rm -f ./$(DEPDIR)/bitstream.Plo
+	-rm -f ./$(DEPDIR)/count_bits.Plo
 	-rm -f ./$(DEPDIR)/encoder.Plo
 	-rm -f ./$(DEPDIR)/fft.Plo
 	-rm -f ./$(DEPDIR)/gain_analysis.Plo
+	-rm -f ./$(DEPDIR)/huffman_search.Plo
 	-rm -f ./$(DEPDIR)/id3tag.Plo
 	-rm -f ./$(DEPDIR)/lame.Plo
 	-rm -f ./$(DEPDIR)/mpglib_interface.Plo
@@ -978,9 +985,9 @@ distclean: distclean-recursive
 	-rm -f ./$(DEPDIR)/quantize.Plo
 	-rm -f ./$(DEPDIR)/quantize_pvt.Plo
 	-rm -f ./$(DEPDIR)/reservoir.Plo
+	-rm -f ./$(DEPDIR)/scalefac.Plo
 	-rm -f ./$(DEPDIR)/set_get.Plo
 	-rm -f ./$(DEPDIR)/tables.Plo
-	-rm -f ./$(DEPDIR)/takehiro.Plo
 	-rm -f ./$(DEPDIR)/util.Plo
 	-rm -f ./$(DEPDIR)/vbrquantize.Plo
 	-rm -f ./$(DEPDIR)/version.Plo
@@ -1031,9 +1038,11 @@ installcheck-am:
 maintainer-clean: maintainer-clean-recursive
 	-rm -f ./$(DEPDIR)/VbrTag.Plo
 	-rm -f ./$(DEPDIR)/bitstream.Plo
+	-rm -f ./$(DEPDIR)/count_bits.Plo
 	-rm -f ./$(DEPDIR)/encoder.Plo
 	-rm -f ./$(DEPDIR)/fft.Plo
 	-rm -f ./$(DEPDIR)/gain_analysis.Plo
+	-rm -f ./$(DEPDIR)/huffman_search.Plo
 	-rm -f ./$(DEPDIR)/id3tag.Plo
 	-rm -f ./$(DEPDIR)/lame.Plo
 	-rm -f ./$(DEPDIR)/mpglib_interface.Plo
@@ -1043,9 +1052,9 @@ maintainer-clean: maintainer-clean-recursive
 	-rm -f ./$(DEPDIR)/quantize.Plo
 	-rm -f ./$(DEPDIR)/quantize_pvt.Plo
 	-rm -f ./$(DEPDIR)/reservoir.Plo
+	-rm -f ./$(DEPDIR)/scalefac.Plo
 	-rm -f ./$(DEPDIR)/set_get.Plo
 	-rm -f ./$(DEPDIR)/tables.Plo
-	-rm -f ./$(DEPDIR)/takehiro.Plo
 	-rm -f ./$(DEPDIR)/util.Plo
 	-rm -f ./$(DEPDIR)/vbrquantize.Plo
 	-rm -f ./$(DEPDIR)/version.Plo
