@@ -126,7 +126,10 @@ host_triplet = @host@
 @ENABLE_UNIT_TESTS_TRUE@	test_decoder_init_fail$(EXEEXT) \
 @ENABLE_UNIT_TESTS_TRUE@	test_bitstream_reservoir$(EXEEXT) \
 @ENABLE_UNIT_TESTS_TRUE@	test_lametag_room$(EXEEXT) \
-@ENABLE_UNIT_TESTS_TRUE@	test_fft$(EXEEXT) $(am__EXEEXT_1) \
+@ENABLE_UNIT_TESTS_TRUE@	test_fft$(EXEEXT) \
+@ENABLE_UNIT_TESTS_TRUE@	test_huffman_divide$(EXEEXT) \
+@ENABLE_UNIT_TESTS_TRUE@	test_abr_bitrate$(EXEEXT) \
+@ENABLE_UNIT_TESTS_TRUE@	test_cbr_bits$(EXEEXT) $(am__EXEEXT_1) \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__EXEEXT_2) $(am__EXEEXT_3)
 
 # The vectorised routines exist only where the vector code was built, so there
@@ -199,13 +202,20 @@ CONFIG_CLEAN_VPATH_FILES =
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	test_calc_sfb_noise_vector$(EXEEXT)
 @ENABLE_UNIT_TESTS_TRUE@@WITH_NEON_TRUE@am__EXEEXT_2 = test_choose_table_neon$(EXEEXT)
 @ENABLE_UNIT_TESTS_TRUE@@HAVE_SOCKETS_TRUE@am__EXEEXT_3 = test_rtp_socket$(EXEEXT)
-am__test_bitstream_headers_SOURCES_DIST = test_bitstream_headers.c
-@ENABLE_UNIT_TESTS_TRUE@am_test_bitstream_headers_OBJECTS = test_bitstream_headers-test_bitstream_headers.$(OBJEXT)
-test_bitstream_headers_OBJECTS = $(am_test_bitstream_headers_OBJECTS)
+am__test_abr_bitrate_SOURCES_DIST = test_abr_bitrate.c
+@ENABLE_UNIT_TESTS_TRUE@am_test_abr_bitrate_OBJECTS = test_abr_bitrate-test_abr_bitrate.$(OBJEXT)
+test_abr_bitrate_OBJECTS = $(am_test_abr_bitrate_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
 am__v_lt_0 = --silent
 am__v_lt_1 = 
+test_abr_bitrate_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC \
+	$(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=link $(CCLD) \
+	$(AM_CFLAGS) $(CFLAGS) $(test_abr_bitrate_LDFLAGS) $(LDFLAGS) \
+	-o $@
+am__test_bitstream_headers_SOURCES_DIST = test_bitstream_headers.c
+@ENABLE_UNIT_TESTS_TRUE@am_test_bitstream_headers_OBJECTS = test_bitstream_headers-test_bitstream_headers.$(OBJEXT)
+test_bitstream_headers_OBJECTS = $(am_test_bitstream_headers_OBJECTS)
 am__test_bitstream_reservoir_SOURCES_DIST =  \
 	test_bitstream_reservoir.c
 @ENABLE_UNIT_TESTS_TRUE@am_test_bitstream_reservoir_OBJECTS = test_bitstream_reservoir-test_bitstream_reservoir.$(OBJEXT)
@@ -216,6 +226,10 @@ am__test_calc_sfb_noise_vector_SOURCES_DIST =  \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@am_test_calc_sfb_noise_vector_OBJECTS = test_calc_sfb_noise_vector-test_calc_sfb_noise_vector.$(OBJEXT)
 test_calc_sfb_noise_vector_OBJECTS =  \
 	$(am_test_calc_sfb_noise_vector_OBJECTS)
+am__test_cbr_bits_SOURCES_DIST = test_cbr_bits.c
+@ENABLE_UNIT_TESTS_TRUE@am_test_cbr_bits_OBJECTS =  \
+@ENABLE_UNIT_TESTS_TRUE@	test_cbr_bits-test_cbr_bits.$(OBJEXT)
+test_cbr_bits_OBJECTS = $(am_test_cbr_bits_OBJECTS)
 am__test_choose_table_neon_SOURCES_DIST = test_choose_table_neon.c
 @ENABLE_UNIT_TESTS_TRUE@@WITH_NEON_TRUE@am_test_choose_table_neon_OBJECTS = test_choose_table_neon-test_choose_table_neon.$(OBJEXT)
 test_choose_table_neon_OBJECTS = $(am_test_choose_table_neon_OBJECTS)
@@ -322,6 +336,13 @@ am__test_help_exit_SOURCES_DIST = test_help_exit.c parse_test_stubs.c
 @ENABLE_UNIT_TESTS_TRUE@am_test_help_exit_OBJECTS = test_help_exit-test_help_exit.$(OBJEXT) \
 @ENABLE_UNIT_TESTS_TRUE@	test_help_exit-parse_test_stubs.$(OBJEXT)
 test_help_exit_OBJECTS = $(am_test_help_exit_OBJECTS)
+am__test_huffman_divide_SOURCES_DIST = test_huffman_divide.c
+@ENABLE_UNIT_TESTS_TRUE@am_test_huffman_divide_OBJECTS = test_huffman_divide-test_huffman_divide.$(OBJEXT)
+test_huffman_divide_OBJECTS = $(am_test_huffman_divide_OBJECTS)
+test_huffman_divide_LINK = $(LIBTOOL) $(AM_V_lt) --tag=CC \
+	$(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=link $(CCLD) \
+	$(AM_CFLAGS) $(CFLAGS) $(test_huffman_divide_LDFLAGS) \
+	$(LDFLAGS) -o $@
 am__test_huffman_tables_SOURCES_DIST = test_huffman_tables.c
 @ENABLE_UNIT_TESTS_TRUE@am_test_huffman_tables_OBJECTS = test_huffman_tables-test_huffman_tables.$(OBJEXT)
 test_huffman_tables_OBJECTS = $(am_test_huffman_tables_OBJECTS)
@@ -410,6 +431,9 @@ am__test_vector_routines_SOURCES_DIST = test_vector_routines.c
 @ENABLE_UNIT_TESTS_TRUE@am_test_vector_routines_OBJECTS = test_vector_routines-test_vector_routines.$(OBJEXT)
 test_vector_routines_OBJECTS = $(am_test_vector_routines_OBJECTS)
 am__DEPENDENCIES_1 =
+@ENABLE_UNIT_TESTS_TRUE@test_abr_bitrate_DEPENDENCIES =  \
+@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
+@ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la
 @ENABLE_UNIT_TESTS_TRUE@test_bitstream_headers_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la
@@ -421,6 +445,9 @@ am__DEPENDENCIES_1 =
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(top_builddir)/libmp3lame/vector/liblamevectorroutines.la \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_12) \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_XMM_TRUE@	$(am__append_13)
+@ENABLE_UNIT_TESTS_TRUE@test_cbr_bits_DEPENDENCIES =  \
+@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
+@ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la
 @ENABLE_UNIT_TESTS_TRUE@@WITH_NEON_TRUE@test_choose_table_neon_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_NEON_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@@WITH_NEON_TRUE@	$(top_builddir)/libmp3lame/vector/liblamevectorneon.la
@@ -498,6 +525,9 @@ am__DEPENDENCIES_1 =
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1)
+@ENABLE_UNIT_TESTS_TRUE@test_huffman_divide_DEPENDENCIES =  \
+@ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
+@ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la
 @ENABLE_UNIT_TESTS_TRUE@test_huffman_tables_DEPENDENCIES =  \
 @ENABLE_UNIT_TESTS_TRUE@	$(am__DEPENDENCIES_1) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la
@@ -568,9 +598,11 @@ depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__maybe_remake_depfiles = depfiles
 am__depfiles_remade = $(top_builddir)/frontend/$(DEPDIR)/test_file_times-lametime.Po \
 	$(top_builddir)/frontend/$(DEPDIR)/test_rtp_socket-rtp.Po \
+	./$(DEPDIR)/test_abr_bitrate-test_abr_bitrate.Po \
 	./$(DEPDIR)/test_bitstream_headers-test_bitstream_headers.Po \
 	./$(DEPDIR)/test_bitstream_reservoir-test_bitstream_reservoir.Po \
 	./$(DEPDIR)/test_calc_sfb_noise_vector-test_calc_sfb_noise_vector.Po \
+	./$(DEPDIR)/test_cbr_bits-test_cbr_bits.Po \
 	./$(DEPDIR)/test_choose_table_neon-test_choose_table_neon.Po \
 	./$(DEPDIR)/test_choose_table_vector-test_choose_table_vector.Po \
 	./$(DEPDIR)/test_classify_suffix-parse_test_stubs.Po \
@@ -600,6 +632,7 @@ am__depfiles_remade = $(top_builddir)/frontend/$(DEPDIR)/test_file_times-lametim
 	./$(DEPDIR)/test_get_audio_wav-test_stubs.Po \
 	./$(DEPDIR)/test_help_exit-parse_test_stubs.Po \
 	./$(DEPDIR)/test_help_exit-test_help_exit.Po \
+	./$(DEPDIR)/test_huffman_divide-test_huffman_divide.Po \
 	./$(DEPDIR)/test_huffman_tables-test_huffman_tables.Po \
 	./$(DEPDIR)/test_id3tag-test_id3tag.Po \
 	./$(DEPDIR)/test_id3tag_alloc-test_id3tag_alloc.Po \
@@ -640,9 +673,10 @@ AM_V_CCLD = $(am__v_CCLD_@AM_V@)
 am__v_CCLD_ = $(am__v_CCLD_@AM_DEFAULT_V@)
 am__v_CCLD_0 = @echo "  CCLD    " $@;
 am__v_CCLD_1 = 
-SOURCES = $(test_bitstream_headers_SOURCES) \
+SOURCES = $(test_abr_bitrate_SOURCES) \
+	$(test_bitstream_headers_SOURCES) \
 	$(test_bitstream_reservoir_SOURCES) \
-	$(test_calc_sfb_noise_vector_SOURCES) \
+	$(test_calc_sfb_noise_vector_SOURCES) $(test_cbr_bits_SOURCES) \
 	$(test_choose_table_neon_SOURCES) \
 	$(test_choose_table_vector_SOURCES) \
 	$(test_classify_suffix_SOURCES) $(test_decode_scale_SOURCES) \
@@ -657,18 +691,21 @@ SOURCES = $(test_bitstream_headers_SOURCES) \
 	$(test_get_audio_float_SOURCES) \
 	$(test_get_audio_truncated_SOURCES) \
 	$(test_get_audio_wav_SOURCES) $(test_help_exit_SOURCES) \
-	$(test_huffman_tables_SOURCES) $(test_id3tag_SOURCES) \
-	$(test_id3tag_alloc_SOURCES) $(test_lametag_room_SOURCES) \
-	$(test_lib_info_SOURCES) $(test_merge_argv_SOURCES) \
-	$(test_parse_id3_SOURCES) $(test_parse_pathlen_SOURCES) \
+	$(test_huffman_divide_SOURCES) $(test_huffman_tables_SOURCES) \
+	$(test_id3tag_SOURCES) $(test_id3tag_alloc_SOURCES) \
+	$(test_lametag_room_SOURCES) $(test_lib_info_SOURCES) \
+	$(test_merge_argv_SOURCES) $(test_parse_id3_SOURCES) \
+	$(test_parse_pathlen_SOURCES) \
 	$(test_quantize_lines_vector_SOURCES) \
 	$(test_quantize_pe_SOURCES) $(test_resample_decision_SOURCES) \
 	$(test_rtp_socket_SOURCES) $(test_sanity_SOURCES) \
 	$(test_set_get_SOURCES) $(test_totalframes_SOURCES) \
 	$(test_vector_ladder_SOURCES) $(test_vector_routines_SOURCES)
-DIST_SOURCES = $(am__test_bitstream_headers_SOURCES_DIST) \
+DIST_SOURCES = $(am__test_abr_bitrate_SOURCES_DIST) \
+	$(am__test_bitstream_headers_SOURCES_DIST) \
 	$(am__test_bitstream_reservoir_SOURCES_DIST) \
 	$(am__test_calc_sfb_noise_vector_SOURCES_DIST) \
+	$(am__test_cbr_bits_SOURCES_DIST) \
 	$(am__test_choose_table_neon_SOURCES_DIST) \
 	$(am__test_choose_table_vector_SOURCES_DIST) \
 	$(am__test_classify_suffix_SOURCES_DIST) \
@@ -690,6 +727,7 @@ DIST_SOURCES = $(am__test_bitstream_headers_SOURCES_DIST) \
 	$(am__test_get_audio_truncated_SOURCES_DIST) \
 	$(am__test_get_audio_wav_SOURCES_DIST) \
 	$(am__test_help_exit_SOURCES_DIST) \
+	$(am__test_huffman_divide_SOURCES_DIST) \
 	$(am__test_huffman_tables_SOURCES_DIST) \
 	$(am__test_id3tag_SOURCES_DIST) \
 	$(am__test_id3tag_alloc_SOURCES_DIST) \
@@ -1600,6 +1638,30 @@ SH_LOG_COMPILER = $(SHELL)
 @ENABLE_UNIT_TESTS_TRUE@	-lm
 
 
+# The ABR credit is internal, so this links the static archive too.
+@ENABLE_UNIT_TESTS_TRUE@test_abr_bitrate_SOURCES = test_abr_bitrate.c
+@ENABLE_UNIT_TESTS_TRUE@test_abr_bitrate_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_srcdir)/include \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_srcdir)/libmp3lame \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_builddir)
+
+@ENABLE_UNIT_TESTS_TRUE@test_abr_bitrate_LDFLAGS = -static
+@ENABLE_UNIT_TESTS_TRUE@test_abr_bitrate_LDADD = $(CMOCKA_LIBS) \
+@ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
+@ENABLE_UNIT_TESTS_TRUE@	-lm
+
+
+# The bits of a CBR frame are read from the stream.
+@ENABLE_UNIT_TESTS_TRUE@test_cbr_bits_SOURCES = test_cbr_bits.c
+@ENABLE_UNIT_TESTS_TRUE@test_cbr_bits_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_srcdir)/include \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_builddir)
+
+@ENABLE_UNIT_TESTS_TRUE@test_cbr_bits_LDADD = $(CMOCKA_LIBS) \
+@ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
+@ENABLE_UNIT_TESTS_TRUE@	-lm
+
+
 # The decoder handle and its analysis hooks are public, so this test links
 # libmp3lame and calls them directly. Built everywhere and not gated on the
 # decoder: a library without libmpg123 hands back no handle at all, and that is
@@ -1626,6 +1688,20 @@ SH_LOG_COMPILER = $(SHELL)
 
 @ENABLE_UNIT_TESTS_TRUE@test_huffman_tables_LDFLAGS = -static
 @ENABLE_UNIT_TESTS_TRUE@test_huffman_tables_LDADD = $(CMOCKA_LIBS) \
+@ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
+@ENABLE_UNIT_TESTS_TRUE@	-lm
+
+
+# best_huffman_divide() and the bit counting it starts from are internal, so
+# this links the static archive the way test_vector_ladder does.
+@ENABLE_UNIT_TESTS_TRUE@test_huffman_divide_SOURCES = test_huffman_divide.c
+@ENABLE_UNIT_TESTS_TRUE@test_huffman_divide_CPPFLAGS = $(AM_CPPFLAGS) $(CMOCKA_CFLAGS) \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_srcdir)/include \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_srcdir)/libmp3lame \
+@ENABLE_UNIT_TESTS_TRUE@	-I$(top_builddir)
+
+@ENABLE_UNIT_TESTS_TRUE@test_huffman_divide_LDFLAGS = -static
+@ENABLE_UNIT_TESTS_TRUE@test_huffman_divide_LDADD = $(CMOCKA_LIBS) \
 @ENABLE_UNIT_TESTS_TRUE@	$(top_builddir)/libmp3lame/libmp3lame.la \
 @ENABLE_UNIT_TESTS_TRUE@	-lm
 
@@ -1820,6 +1896,10 @@ clean-checkPROGRAMS:
 	$(am__rm_f) $(check_PROGRAMS)
 	test -z "$(EXEEXT)" || $(am__rm_f) $(check_PROGRAMS:$(EXEEXT)=)
 
+test_abr_bitrate$(EXEEXT): $(test_abr_bitrate_OBJECTS) $(test_abr_bitrate_DEPENDENCIES) $(EXTRA_test_abr_bitrate_DEPENDENCIES) 
+	$(AM_JOBSERVER)@rm -f test_abr_bitrate$(EXEEXT)
+	$(AM_JOBSERVER)$(AM_V_CCLD)$(test_abr_bitrate_LINK) $(test_abr_bitrate_OBJECTS) $(test_abr_bitrate_LDADD) $(LIBS)
+
 test_bitstream_headers$(EXEEXT): $(test_bitstream_headers_OBJECTS) $(test_bitstream_headers_DEPENDENCIES) $(EXTRA_test_bitstream_headers_DEPENDENCIES) 
 	$(AM_JOBSERVER)@rm -f test_bitstream_headers$(EXEEXT)
 	$(AM_JOBSERVER)$(AM_V_CCLD)$(LINK) $(test_bitstream_headers_OBJECTS) $(test_bitstream_headers_LDADD) $(LIBS)
@@ -1831,6 +1911,10 @@ test_bitstream_reservoir$(EXEEXT): $(test_bitstream_reservoir_OBJECTS) $(test_bi
 test_calc_sfb_noise_vector$(EXEEXT): $(test_calc_sfb_noise_vector_OBJECTS) $(test_calc_sfb_noise_vector_DEPENDENCIES) $(EXTRA_test_calc_sfb_noise_vector_DEPENDENCIES) 
 	$(AM_JOBSERVER)@rm -f test_calc_sfb_noise_vector$(EXEEXT)
 	$(AM_JOBSERVER)$(AM_V_CCLD)$(LINK) $(test_calc_sfb_noise_vector_OBJECTS) $(test_calc_sfb_noise_vector_LDADD) $(LIBS)
+
+test_cbr_bits$(EXEEXT): $(test_cbr_bits_OBJECTS) $(test_cbr_bits_DEPENDENCIES) $(EXTRA_test_cbr_bits_DEPENDENCIES) 
+	$(AM_JOBSERVER)@rm -f test_cbr_bits$(EXEEXT)
+	$(AM_JOBSERVER)$(AM_V_CCLD)$(LINK) $(test_cbr_bits_OBJECTS) $(test_cbr_bits_LDADD) $(LIBS)
 
 test_choose_table_neon$(EXEEXT): $(test_choose_table_neon_OBJECTS) $(test_choose_table_neon_DEPENDENCIES) $(EXTRA_test_choose_table_neon_DEPENDENCIES) 
 	$(AM_JOBSERVER)@rm -f test_choose_table_neon$(EXEEXT)
@@ -1925,6 +2009,10 @@ test_help_exit$(EXEEXT): $(test_help_exit_OBJECTS) $(test_help_exit_DEPENDENCIES
 	$(AM_JOBSERVER)@rm -f test_help_exit$(EXEEXT)
 	$(AM_JOBSERVER)$(AM_V_CCLD)$(LINK) $(test_help_exit_OBJECTS) $(test_help_exit_LDADD) $(LIBS)
 
+test_huffman_divide$(EXEEXT): $(test_huffman_divide_OBJECTS) $(test_huffman_divide_DEPENDENCIES) $(EXTRA_test_huffman_divide_DEPENDENCIES) 
+	$(AM_JOBSERVER)@rm -f test_huffman_divide$(EXEEXT)
+	$(AM_JOBSERVER)$(AM_V_CCLD)$(test_huffman_divide_LINK) $(test_huffman_divide_OBJECTS) $(test_huffman_divide_LDADD) $(LIBS)
+
 test_huffman_tables$(EXEEXT): $(test_huffman_tables_OBJECTS) $(test_huffman_tables_DEPENDENCIES) $(EXTRA_test_huffman_tables_DEPENDENCIES) 
 	$(AM_JOBSERVER)@rm -f test_huffman_tables$(EXEEXT)
 	$(AM_JOBSERVER)$(AM_V_CCLD)$(test_huffman_tables_LINK) $(test_huffman_tables_OBJECTS) $(test_huffman_tables_LDADD) $(LIBS)
@@ -2005,9 +2093,11 @@ distclean-compile:
 
 @AMDEP_TRUE@@am__include@ @am__quote@$(top_builddir)/frontend/$(DEPDIR)/test_file_times-lametime.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@$(top_builddir)/frontend/$(DEPDIR)/test_rtp_socket-rtp.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_abr_bitrate-test_abr_bitrate.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_bitstream_headers-test_bitstream_headers.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_bitstream_reservoir-test_bitstream_reservoir.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_calc_sfb_noise_vector-test_calc_sfb_noise_vector.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_cbr_bits-test_cbr_bits.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_choose_table_neon-test_choose_table_neon.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_choose_table_vector-test_choose_table_vector.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_classify_suffix-parse_test_stubs.Po@am__quote@ # am--include-marker
@@ -2037,6 +2127,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_get_audio_wav-test_stubs.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_help_exit-parse_test_stubs.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_help_exit-test_help_exit.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_huffman_divide-test_huffman_divide.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_huffman_tables-test_huffman_tables.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_id3tag-test_id3tag.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/test_id3tag_alloc-test_id3tag_alloc.Po@am__quote@ # am--include-marker
@@ -2088,6 +2179,20 @@ am--depfiles: $(am__depfiles_remade)
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(LTCOMPILE) -c -o $@ $<
 
+test_abr_bitrate-test_abr_bitrate.o: test_abr_bitrate.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_abr_bitrate_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_abr_bitrate-test_abr_bitrate.o -MD -MP -MF $(DEPDIR)/test_abr_bitrate-test_abr_bitrate.Tpo -c -o test_abr_bitrate-test_abr_bitrate.o `test -f 'test_abr_bitrate.c' || echo '$(srcdir)/'`test_abr_bitrate.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/test_abr_bitrate-test_abr_bitrate.Tpo $(DEPDIR)/test_abr_bitrate-test_abr_bitrate.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='test_abr_bitrate.c' object='test_abr_bitrate-test_abr_bitrate.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_abr_bitrate_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_abr_bitrate-test_abr_bitrate.o `test -f 'test_abr_bitrate.c' || echo '$(srcdir)/'`test_abr_bitrate.c
+
+test_abr_bitrate-test_abr_bitrate.obj: test_abr_bitrate.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_abr_bitrate_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_abr_bitrate-test_abr_bitrate.obj -MD -MP -MF $(DEPDIR)/test_abr_bitrate-test_abr_bitrate.Tpo -c -o test_abr_bitrate-test_abr_bitrate.obj `if test -f 'test_abr_bitrate.c'; then $(CYGPATH_W) 'test_abr_bitrate.c'; else $(CYGPATH_W) '$(srcdir)/test_abr_bitrate.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/test_abr_bitrate-test_abr_bitrate.Tpo $(DEPDIR)/test_abr_bitrate-test_abr_bitrate.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='test_abr_bitrate.c' object='test_abr_bitrate-test_abr_bitrate.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_abr_bitrate_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_abr_bitrate-test_abr_bitrate.obj `if test -f 'test_abr_bitrate.c'; then $(CYGPATH_W) 'test_abr_bitrate.c'; else $(CYGPATH_W) '$(srcdir)/test_abr_bitrate.c'; fi`
+
 test_bitstream_headers-test_bitstream_headers.o: test_bitstream_headers.c
 @am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_bitstream_headers_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_bitstream_headers-test_bitstream_headers.o -MD -MP -MF $(DEPDIR)/test_bitstream_headers-test_bitstream_headers.Tpo -c -o test_bitstream_headers-test_bitstream_headers.o `test -f 'test_bitstream_headers.c' || echo '$(srcdir)/'`test_bitstream_headers.c
 @am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/test_bitstream_headers-test_bitstream_headers.Tpo $(DEPDIR)/test_bitstream_headers-test_bitstream_headers.Po
@@ -2129,6 +2234,20 @@ test_calc_sfb_noise_vector-test_calc_sfb_noise_vector.obj: test_calc_sfb_noise_v
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='test_calc_sfb_noise_vector.c' object='test_calc_sfb_noise_vector-test_calc_sfb_noise_vector.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_calc_sfb_noise_vector_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_calc_sfb_noise_vector-test_calc_sfb_noise_vector.obj `if test -f 'test_calc_sfb_noise_vector.c'; then $(CYGPATH_W) 'test_calc_sfb_noise_vector.c'; else $(CYGPATH_W) '$(srcdir)/test_calc_sfb_noise_vector.c'; fi`
+
+test_cbr_bits-test_cbr_bits.o: test_cbr_bits.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_cbr_bits_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_cbr_bits-test_cbr_bits.o -MD -MP -MF $(DEPDIR)/test_cbr_bits-test_cbr_bits.Tpo -c -o test_cbr_bits-test_cbr_bits.o `test -f 'test_cbr_bits.c' || echo '$(srcdir)/'`test_cbr_bits.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/test_cbr_bits-test_cbr_bits.Tpo $(DEPDIR)/test_cbr_bits-test_cbr_bits.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='test_cbr_bits.c' object='test_cbr_bits-test_cbr_bits.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_cbr_bits_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_cbr_bits-test_cbr_bits.o `test -f 'test_cbr_bits.c' || echo '$(srcdir)/'`test_cbr_bits.c
+
+test_cbr_bits-test_cbr_bits.obj: test_cbr_bits.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_cbr_bits_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_cbr_bits-test_cbr_bits.obj -MD -MP -MF $(DEPDIR)/test_cbr_bits-test_cbr_bits.Tpo -c -o test_cbr_bits-test_cbr_bits.obj `if test -f 'test_cbr_bits.c'; then $(CYGPATH_W) 'test_cbr_bits.c'; else $(CYGPATH_W) '$(srcdir)/test_cbr_bits.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/test_cbr_bits-test_cbr_bits.Tpo $(DEPDIR)/test_cbr_bits-test_cbr_bits.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='test_cbr_bits.c' object='test_cbr_bits-test_cbr_bits.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_cbr_bits_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_cbr_bits-test_cbr_bits.obj `if test -f 'test_cbr_bits.c'; then $(CYGPATH_W) 'test_cbr_bits.c'; else $(CYGPATH_W) '$(srcdir)/test_cbr_bits.c'; fi`
 
 test_choose_table_neon-test_choose_table_neon.o: test_choose_table_neon.c
 @am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_choose_table_neon_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_choose_table_neon-test_choose_table_neon.o -MD -MP -MF $(DEPDIR)/test_choose_table_neon-test_choose_table_neon.Tpo -c -o test_choose_table_neon-test_choose_table_neon.o `test -f 'test_choose_table_neon.c' || echo '$(srcdir)/'`test_choose_table_neon.c
@@ -2549,6 +2668,20 @@ test_help_exit-parse_test_stubs.obj: parse_test_stubs.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='parse_test_stubs.c' object='test_help_exit-parse_test_stubs.obj' libtool=no @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_help_exit_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_help_exit-parse_test_stubs.obj `if test -f 'parse_test_stubs.c'; then $(CYGPATH_W) 'parse_test_stubs.c'; else $(CYGPATH_W) '$(srcdir)/parse_test_stubs.c'; fi`
+
+test_huffman_divide-test_huffman_divide.o: test_huffman_divide.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_huffman_divide_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_huffman_divide-test_huffman_divide.o -MD -MP -MF $(DEPDIR)/test_huffman_divide-test_huffman_divide.Tpo -c -o test_huffman_divide-test_huffman_divide.o `test -f 'test_huffman_divide.c' || echo '$(srcdir)/'`test_huffman_divide.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/test_huffman_divide-test_huffman_divide.Tpo $(DEPDIR)/test_huffman_divide-test_huffman_divide.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='test_huffman_divide.c' object='test_huffman_divide-test_huffman_divide.o' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_huffman_divide_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_huffman_divide-test_huffman_divide.o `test -f 'test_huffman_divide.c' || echo '$(srcdir)/'`test_huffman_divide.c
+
+test_huffman_divide-test_huffman_divide.obj: test_huffman_divide.c
+@am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_huffman_divide_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_huffman_divide-test_huffman_divide.obj -MD -MP -MF $(DEPDIR)/test_huffman_divide-test_huffman_divide.Tpo -c -o test_huffman_divide-test_huffman_divide.obj `if test -f 'test_huffman_divide.c'; then $(CYGPATH_W) 'test_huffman_divide.c'; else $(CYGPATH_W) '$(srcdir)/test_huffman_divide.c'; fi`
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/test_huffman_divide-test_huffman_divide.Tpo $(DEPDIR)/test_huffman_divide-test_huffman_divide.Po
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_JOBSERVER)$(AM_V_CC)source='test_huffman_divide.c' object='test_huffman_divide-test_huffman_divide.obj' libtool=no @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_JOBSERVER@am__nodep@)$(AM_V_CC@am__nodep@)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_huffman_divide_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -c -o test_huffman_divide-test_huffman_divide.obj `if test -f 'test_huffman_divide.c'; then $(CYGPATH_W) 'test_huffman_divide.c'; else $(CYGPATH_W) '$(srcdir)/test_huffman_divide.c'; fi`
 
 test_huffman_tables-test_huffman_tables.o: test_huffman_tables.c
 @am__fastdepCC_TRUE@	$(AM_JOBSERVER)$(AM_V_CC)$(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(test_huffman_tables_CPPFLAGS) $(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS) -MT test_huffman_tables-test_huffman_tables.o -MD -MP -MF $(DEPDIR)/test_huffman_tables-test_huffman_tables.Tpo -c -o test_huffman_tables-test_huffman_tables.o `test -f 'test_huffman_tables.c' || echo '$(srcdir)/'`test_huffman_tables.c
@@ -3320,6 +3453,27 @@ test_fft.log: test_fft$(EXEEXT)
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
 	"$$tst" $(AM_TESTS_FD_REDIRECT)
+test_huffman_divide.log: test_huffman_divide$(EXEEXT)
+	@p='test_huffman_divide$(EXEEXT)'; \
+	b='test_huffman_divide'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+test_abr_bitrate.log: test_abr_bitrate$(EXEEXT)
+	@p='test_abr_bitrate$(EXEEXT)'; \
+	b='test_abr_bitrate'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
+test_cbr_bits.log: test_cbr_bits$(EXEEXT)
+	@p='test_cbr_bits$(EXEEXT)'; \
+	b='test_cbr_bits'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
 test_choose_table_vector.log: test_choose_table_vector$(EXEEXT)
 	@p='test_choose_table_vector$(EXEEXT)'; \
 	b='test_choose_table_vector'; \
@@ -3491,9 +3645,11 @@ clean-am: clean-checkPROGRAMS clean-generic clean-libtool \
 distclean: distclean-am
 	-rm -f $(top_builddir)/frontend/$(DEPDIR)/test_file_times-lametime.Po
 	-rm -f $(top_builddir)/frontend/$(DEPDIR)/test_rtp_socket-rtp.Po
+	-rm -f ./$(DEPDIR)/test_abr_bitrate-test_abr_bitrate.Po
 	-rm -f ./$(DEPDIR)/test_bitstream_headers-test_bitstream_headers.Po
 	-rm -f ./$(DEPDIR)/test_bitstream_reservoir-test_bitstream_reservoir.Po
 	-rm -f ./$(DEPDIR)/test_calc_sfb_noise_vector-test_calc_sfb_noise_vector.Po
+	-rm -f ./$(DEPDIR)/test_cbr_bits-test_cbr_bits.Po
 	-rm -f ./$(DEPDIR)/test_choose_table_neon-test_choose_table_neon.Po
 	-rm -f ./$(DEPDIR)/test_choose_table_vector-test_choose_table_vector.Po
 	-rm -f ./$(DEPDIR)/test_classify_suffix-parse_test_stubs.Po
@@ -3523,6 +3679,7 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/test_get_audio_wav-test_stubs.Po
 	-rm -f ./$(DEPDIR)/test_help_exit-parse_test_stubs.Po
 	-rm -f ./$(DEPDIR)/test_help_exit-test_help_exit.Po
+	-rm -f ./$(DEPDIR)/test_huffman_divide-test_huffman_divide.Po
 	-rm -f ./$(DEPDIR)/test_huffman_tables-test_huffman_tables.Po
 	-rm -f ./$(DEPDIR)/test_id3tag-test_id3tag.Po
 	-rm -f ./$(DEPDIR)/test_id3tag_alloc-test_id3tag_alloc.Po
@@ -3590,9 +3747,11 @@ installcheck-am:
 maintainer-clean: maintainer-clean-am
 	-rm -f $(top_builddir)/frontend/$(DEPDIR)/test_file_times-lametime.Po
 	-rm -f $(top_builddir)/frontend/$(DEPDIR)/test_rtp_socket-rtp.Po
+	-rm -f ./$(DEPDIR)/test_abr_bitrate-test_abr_bitrate.Po
 	-rm -f ./$(DEPDIR)/test_bitstream_headers-test_bitstream_headers.Po
 	-rm -f ./$(DEPDIR)/test_bitstream_reservoir-test_bitstream_reservoir.Po
 	-rm -f ./$(DEPDIR)/test_calc_sfb_noise_vector-test_calc_sfb_noise_vector.Po
+	-rm -f ./$(DEPDIR)/test_cbr_bits-test_cbr_bits.Po
 	-rm -f ./$(DEPDIR)/test_choose_table_neon-test_choose_table_neon.Po
 	-rm -f ./$(DEPDIR)/test_choose_table_vector-test_choose_table_vector.Po
 	-rm -f ./$(DEPDIR)/test_classify_suffix-parse_test_stubs.Po
@@ -3622,6 +3781,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/test_get_audio_wav-test_stubs.Po
 	-rm -f ./$(DEPDIR)/test_help_exit-parse_test_stubs.Po
 	-rm -f ./$(DEPDIR)/test_help_exit-test_help_exit.Po
+	-rm -f ./$(DEPDIR)/test_huffman_divide-test_huffman_divide.Po
 	-rm -f ./$(DEPDIR)/test_huffman_tables-test_huffman_tables.Po
 	-rm -f ./$(DEPDIR)/test_id3tag-test_id3tag.Po
 	-rm -f ./$(DEPDIR)/test_id3tag_alloc-test_id3tag_alloc.Po

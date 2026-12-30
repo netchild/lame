@@ -497,6 +497,8 @@ noinst_HEADERS = \
 	encoder.h \
 	fft.h \
 	gain_analysis.h \
+	huffman_search.h \
+	huffman_search_kernel.h \
 	id3tag.h \
 	l3side.h \
 	lame-analysis.h \
@@ -510,6 +512,7 @@ noinst_HEADERS = \
 	quantize_pvt.h \
 	reservoir.h \
 	set_get.h \
+	shared_tables.h \
 	tables.h \
 	util.h \
 	vbrquantize.h \

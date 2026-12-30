@@ -440,6 +440,7 @@ EXTRA_DIST = \
 	maintainer/check-optdoc.py \
 	maintainer/gen-build-matrix.sh \
 	maintainer/gen-build-matrix.ps1 \
+	maintainer/find-visual-studio.ps1 \
 	maintainer/setup-windows-deps.ps1 \
 	maintainer/build-soxr.ps1 \
 	maintainer/smoke-clients.ps1 \
