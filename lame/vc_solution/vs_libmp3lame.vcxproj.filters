@@ -14,6 +14,9 @@
     <ClCompile Include="..\libmp3lame\bitstream.c">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="..\libmp3lame\count_bits.c">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="..\libmp3lame\encoder.c">
       <Filter>Source</Filter>
     </ClCompile>
@@ -60,9 +63,6 @@
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\libmp3lame\tables.c">
-      <Filter>Source</Filter>
-    </ClCompile>
-    <ClCompile Include="..\libmp3lame\takehiro.c">
       <Filter>Source</Filter>
     </ClCompile>
     <ClCompile Include="..\libmp3lame\util.c">

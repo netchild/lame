@@ -485,6 +485,7 @@ common_sources = \
 
 lamelib_sources = \
 	libmp3lame/bitstream.c \
+	libmp3lame/count_bits.c \
 	libmp3lame/encoder.c \
 	libmp3lame/fft.c \
 	libmp3lame/gain_analysis.c \
@@ -510,7 +511,6 @@ lamelib_sources = \
 	libmp3lame/reservoir.c \
 	libmp3lame/scalefac.c \
 	libmp3lame/tables.c \
-	libmp3lame/takehiro.c \
 	libmp3lame/util.c \
 	libmp3lame/mpglib_interface.c \
 	libmp3lame/VbrTag.c \

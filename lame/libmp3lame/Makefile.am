@@ -46,6 +46,7 @@ EXTRA_DIST = \
 libmp3lame_la_SOURCES = \
         VbrTag.c \
 	bitstream.c \
+	count_bits.c \
 	encoder.c \
 	fft.c \
 	gain_analysis.c \
@@ -61,7 +62,6 @@ libmp3lame_la_SOURCES = \
 	scalefac.c \
 	set_get.c \
 	tables.c \
-	takehiro.c \
 	util.c \
 	vbrquantize.c \
 	version.c \

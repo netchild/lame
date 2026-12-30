@@ -189,7 +189,7 @@ test_ix_max_boundaries(LAME_UNUSED void **state)
  * It promises less, and that is all the caller needs. The result is still
  * above IXMAX_VAL, so the caller still rejects the region. This test fails if
  * IXMAX_VAL is ever raised past the saturation point. The compile-time
- * assertion in takehiro.c then fails too.
+ * assertion in count_bits.c then fails too.
  */
 static void
 test_ix_max_saturation(LAME_UNUSED void **state)

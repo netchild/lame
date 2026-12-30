@@ -207,7 +207,7 @@ check_one(unsigned int l, FLOAT istep, const FLOAT * xr, const FLOAT * adj, int 
  * @brief Checks every length from 0 to 72 and the last four lengths up to a
  *        full run, on each tier that this CPU can run.
  *
- * The range covers both sides of each dispatch threshold in takehiro.c (8, 16
+ * The range covers both sides of each dispatch threshold in count_bits.c (8, 16
  * and 32 values) and of each block size. It also covers every odd length in
  * between. The untouched last value occurs at the odd lengths.
  */

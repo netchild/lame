@@ -212,7 +212,7 @@ int     scale_bitcount(const lame_internal_flags * gfc, gr_info * cod_info);
 void    best_huffman_divide(const lame_internal_flags * const gfc, gr_info * const cod_info);
 
 
-/* takehiro.c */
+/* count_bits.c */
 
 int     count_bits(lame_internal_flags const *const gfc, const FLOAT * const xr,
                    gr_info * const cod_info, calc_noise_data * prev_noise);

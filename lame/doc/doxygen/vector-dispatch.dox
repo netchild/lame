@@ -109,7 +109,7 @@ only for the way @c choose_table() uses the result. @c choose_table() only
 compares the result with @c IXMAX_VAL and with the @c linbits limits.
 @c IXMAX_VAL @c = @c 8206 is far below 32767. So every value that matters is
 exact, and every larger value becomes 32767, which is also above
-@c IXMAX_VAL. A compile-time assertion in @c takehiro.c stops the build if
+@c IXMAX_VAL. A compile-time assertion in @c count_bits.c stops the build if
 @c IXMAX_VAL is ever raised to 32767 or more. This works for this one caller,
 not in general.
 
@@ -500,7 +500,7 @@ to 16 bits, so that one @c pmaddwd turns four pairs into four indices. ARM has
 no instruction that multiplies and adds adjacent pairs, at any width. So the
 NEON version multiplies by <em>(xlen, 1)</em> per lane and then adds pairs. This
 needs no narrowing, so the 16-bit limit does not apply. For this reason, the
-16-bit assertion in @c takehiro.c is for the x86 tiers only.
+16-bit assertion in @c count_bits.c is for the x86 tiers only.
 
 The routine adds the register halves with @c vpadd_s32, not with
 @c vpaddq_s32, @c vuzp1q or @c vuzp2q. Those are AArch64 only, while
