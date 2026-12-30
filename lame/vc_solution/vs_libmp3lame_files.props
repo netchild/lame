@@ -54,6 +54,7 @@
     <ClCompile Include="..\libmp3lame\quantize.c" />
     <ClCompile Include="..\libmp3lame\quantize_pvt.c" />
     <ClCompile Include="..\libmp3lame\reservoir.c" />
+    <ClCompile Include="..\libmp3lame\scalefac.c" />
     <ClCompile Include="..\libmp3lame\set_get.c" />
     <ClCompile Include="..\libmp3lame\tables.c">
       <WarningLevel Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Level1</WarningLevel>

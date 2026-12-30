@@ -199,6 +199,14 @@ void    set_frame_pinfo(lame_internal_flags * gfc, const III_psy_ratio ratio[2][
 
 
 
+/* scalefac.c */
+
+void    best_scalefac_store(const lame_internal_flags * gfc, const int gr, const int ch,
+                            III_side_info_t * const l3_side);
+
+int     scale_bitcount(const lame_internal_flags * gfc, gr_info * cod_info);
+
+
 /* takehiro.c */
 
 int     count_bits(lame_internal_flags const *const gfc, const FLOAT * const xr,
@@ -210,11 +218,6 @@ int     noquant_count_bits(lame_internal_flags const *const gfc,
 
 
 void    best_huffman_divide(const lame_internal_flags * const gfc, gr_info * const cod_info);
-
-void    best_scalefac_store(const lame_internal_flags * gfc, const int gr, const int ch,
-                            III_side_info_t * const l3_side);
-
-int     scale_bitcount(const lame_internal_flags * gfc, gr_info * cod_info);
 
 void    huffman_init(lame_internal_flags * const gfc);
 

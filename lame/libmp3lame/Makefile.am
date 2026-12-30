@@ -57,6 +57,7 @@ libmp3lame_la_SOURCES = \
 	quantize.c \
 	quantize_pvt.c \
 	reservoir.c \
+	scalefac.c \
 	set_get.c \
 	tables.c \
 	takehiro.c \

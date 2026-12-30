@@ -50,6 +50,9 @@
     <ClCompile Include="..\libmp3lame\reservoir.c">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="..\libmp3lame\scalefac.c">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="..\libmp3lame\set_get.c">
       <Filter>Source</Filter>
     </ClCompile>

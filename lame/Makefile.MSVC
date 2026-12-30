@@ -507,6 +507,7 @@ lamelib_sources = \
 	libmp3lame/set_get.c \
 	libmp3lame/vbrquantize.c \
 	libmp3lame/reservoir.c \
+	libmp3lame/scalefac.c \
 	libmp3lame/tables.c \
 	libmp3lame/takehiro.c \
 	libmp3lame/util.c \
