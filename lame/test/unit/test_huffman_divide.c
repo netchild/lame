@@ -2,7 +2,7 @@
  * @file
  * @ingroup unit_tests
  * @brief Unit tests for the search for the Huffman regions of a granule
- *        (best_huffman_divide() in libmp3lame/takehiro.c).
+ *        (best_huffman_divide() in libmp3lame/huffman_search.c).
  *
  * The bitstream-identity check only tests the values that the music happens
  * to produce. These tests make their own granules: every kind of block, the

@@ -140,4 +140,6 @@ switched_region_edge(lame_internal_flags const *gfc, int block_type)
     return gfc->scalefac_band.l[SWITCHED_REGION0_COUNT + 1];
 }
 
+void    huffman_search_init(lame_internal_flags * const gfc);
+
 #endif /* LAME_HUFFMAN_SEARCH_H */

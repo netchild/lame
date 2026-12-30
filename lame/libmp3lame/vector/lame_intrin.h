@@ -76,7 +76,7 @@ fft_real_avx2(FftConst_t const *cst, sample_t const *s, FLOAT *x, int n);
 /*
  *  The search for the smallest Huffman coding of a granule.
  *
- *  It chooses the same regions and tables as the C form in takehiro.c.
+ *  It chooses the same regions and tables as the C form in huffman_search.c.
  */
 void
 huffman_divide_sse2(region_tables_t const *rt, lame_internal_flags const *gfc, gr_info * gi);

@@ -207,6 +207,11 @@ void    best_scalefac_store(const lame_internal_flags * gfc, const int gr, const
 int     scale_bitcount(const lame_internal_flags * gfc, gr_info * cod_info);
 
 
+/* huffman_search.c */
+
+void    best_huffman_divide(const lame_internal_flags * const gfc, gr_info * const cod_info);
+
+
 /* takehiro.c */
 
 int     count_bits(lame_internal_flags const *const gfc, const FLOAT * const xr,
@@ -215,9 +220,6 @@ int     count_bits_to_limit(lame_internal_flags const *const gfc, const FLOAT * 
                             gr_info * const cod_info, calc_noise_data * prev_noise, int limit);
 int     noquant_count_bits(lame_internal_flags const *const gfc,
                            gr_info * const cod_info, calc_noise_data * prev_noise);
-
-
-void    best_huffman_divide(const lame_internal_flags * const gfc, gr_info * const cod_info);
 
 void    huffman_init(lame_internal_flags * const gfc);
 

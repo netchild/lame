@@ -49,6 +49,7 @@ libmp3lame_la_SOURCES = \
 	encoder.c \
 	fft.c \
 	gain_analysis.c \
+	huffman_search.c \
         id3tag.c \
         lame.c \
         newmdct.c \

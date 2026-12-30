@@ -138,9 +138,9 @@ The details and the numbers are in @ref vector_dispatch_record_vbr_avx2 and
 
 @c best_huffman_divide() looks for the regions and tables with the fewest bits.
 Most of its work is on rows of sixteen 16-bit sums, one per table. The search
-itself is in @c huffman_search_kernel.h. @c takehiro.c compiles it with the C
-form of the row operations, and @c vector/xmm_huffman.c with the SSE2 form.
-@c huffman_init() stores the form to use in @c gfc->huffman_divide.
+itself is in @c huffman_search_kernel.h. @c huffman_search.c compiles it with the
+C form of the row operations, and @c vector/xmm_huffman.c with the SSE2 form.
+@c huffman_search_init() stores the form to use in @c gfc->huffman_divide.
 SSE4.1, AVX2 and NEON forms were written and measured. None of them was
 measurably faster, so they are not in the tree. The numbers are in
 @ref vector_dispatch_record_huffman.

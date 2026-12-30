@@ -23,6 +23,9 @@
     <ClCompile Include="..\libmp3lame\gain_analysis.c">
       <Filter>Source</Filter>
     </ClCompile>
+    <ClCompile Include="..\libmp3lame\huffman_search.c">
+      <Filter>Source</Filter>
+    </ClCompile>
     <ClCompile Include="..\libmp3lame\id3tag.c">
       <Filter>Source</Filter>
     </ClCompile>
