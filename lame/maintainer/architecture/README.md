@@ -27,8 +27,13 @@ Edit the JSON file, then render all four pages:
 `<git-checkout>` is a git checkout of the LAME mirror whose top directory
 holds `lame/`. The overview names a source file for each box, and Archify
 reads these files at the revision in `overview.architecture.json`. Change
-the revision when the files move. The script needs Node.js. It stops
-without writing anything if a diagram fails Archify's checks.
+the revision when the files move. A box can list three files; where there
+are more, the `label` of an entry names them or says "and others". The page
+cuts a label after 38 characters, and Archify does not check the names in
+it.
+
+The script needs Node.js. It stops without writing anything if a diagram
+fails Archify's checks.
 
 Check the new pages in a browser before committing them. Archify's
 `visual-check` command opens a page at four window sizes and writes its
