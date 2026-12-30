@@ -262,6 +262,9 @@ if [ "${v_type:-}" = 2 ] && [ "${v_patch:-0}" != 0 ]; then
 	version="$version.$v_patch"
 elif [ "${v_type:-}" = 1 ]; then
 	version="${version}beta${v_patch:-?}"
+elif [ "${v_type:-}" = 0 ]; then
+	version="${version}alpha"
+	[ "${v_patch:-0}" = 0 ] || version="$version$v_patch"
 fi
 echo "$version" > "$verfile"
 

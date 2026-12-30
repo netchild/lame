@@ -161,6 +161,7 @@ $vKind = switch ($vType) { 0 { "alpha" } 1 { "beta" } 2 { "release" } default { 
 $version = "$vMajor.$vMinor"
 if ($vType -eq 2 -and $vPatch) { $version = "$version.$vPatch" }
 elseif ($vType -eq 1) { $version = "${version}beta$vPatch" }
+elseif ($vType -eq 0) { $version = "${version}alpha$(if ($vPatch) { $vPatch })" }
 
 Write-Output ""
 Write-Output "------------------------------------------------------------"
