@@ -58,10 +58,20 @@
     of a sound.
     Nspsytune seems to miss tonals when several of them are too narrow.
     We would probably need the best of both.
+    Measured in 2026: an FFT of 4096 instead of 1024 points for the bands
+    below 1.7 kHz separates tones from noise better, but the PEAQ scores
+    do not get better. In about 90 percent of these bands the minval limit
+    sets the threshold, not the tonality. Predictability was not tested.
 
 
 
 -   Use mixed blocks.
+    Measured in 2026 with MPEG-1 files, CBR and --vbr-old: mixed blocks
+    score like short blocks in PEAQ, also when they are used only where the
+    low frequencies are steady. The START and STOP blocks next to a mixed
+    block need the mixed_block_flag too, otherwise mixed blocks are clearly
+    worse. Not tested: MPEG-2, and the default VBR mode, whose quantization
+    does not support mixed blocks.
 
 
 
