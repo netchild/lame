@@ -10,8 +10,9 @@
  * tests call internal symbols, so the test links the static archive.
  *
  * The file also tests the masking adjustment, which changes the entropy, the
- * weights of the highpass on the MDCT lines, and the search for the step size
- * of the VBR code. That search is static, so the file includes vbrquantize.c.
+ * masking level of a VBR quality, the weights of the highpass on the MDCT
+ * lines, and the search for the step size of the VBR code. That search is
+ * static, so the file includes vbrquantize.c.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -255,6 +256,52 @@ test_step_search_of_quality(LAME_UNUSED void **state)
     }
 }
 
+/**
+ * @brief Returns the masking level that a VBR quality sets for the lowest
+ *        partition.
+ *
+ * The output rate is given, so the encoder uses the quality as it is.
+ *
+ * @param quality the VBR quality.
+ * @return the level in dB.
+ */
+static double
+masking_level(float quality)
+{
+    lame_t  gf = lame_init();
+    double  level;
+
+    assert_non_null(gf);
+    assert_int_equal(lame_set_out_samplerate(gf, 44100), 0);
+    assert_int_equal(lame_set_VBR(gf, vbr_default), 0);
+    assert_int_equal(lame_set_VBR_quality(gf, quality), 0);
+    assert_true(lame_init_params(gf) >= 0);
+    level = 10 * log10(gf->internal_flags->cd_psy->l.masking_lower[0]);
+    lame_close(gf);
+    return level;
+}
+
+/**
+ * @brief Checks that a VBR quality with a fraction sets a masking level
+ *        between the levels of the two whole numbers.
+ *
+ * @param state cmocka fixture state (unused).
+ */
+static void
+test_masking_level_of_fraction(LAME_UNUSED void **state)
+{
+    int     q;
+
+    for (q = 4; q < 7; q++) {
+        double const from = masking_level((float) q);
+        double const to = masking_level((float) (q + 1));
+
+        assert_true(to > from + 0.1);
+        assert_true(fabs(masking_level(q + 0.5f) - (from + to) / 2) < 0.01);
+        assert_true(fabs(masking_level(q + 0.999f) - to) < 0.01);
+    }
+}
+
 /** @brief The number of lines of the bands in the step size search test. */
 #define SEARCH_LINES 32
 
@@ -323,6 +370,7 @@ main(void)
         cmocka_unit_test(test_highpass_weights),
         cmocka_unit_test(test_step_search_of_quality),
         cmocka_unit_test(test_search_from_guess),
+        cmocka_unit_test(test_masking_level_of_fraction),
     };
     return cmocka_run_group_tests(tests, NULL, NULL);
 }

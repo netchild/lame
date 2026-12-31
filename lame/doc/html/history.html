@@ -100,6 +100,14 @@
 			        recordings can still be smaller. This includes the
 			        presets that use ABR, for example <i>--preset 128</i>
 			        and <i>--preset voice</i>.</span></li>
+			    <li><span class="quality">VBR qualities with a fraction
+			        above 4, for example <i>-V 4.5</i>, now lie between
+			        the two whole numbers in size and quality. Before,
+			        <i>-V 4.99</i> gave 5 percent larger files than
+			        <i>-V 5</i>. LAME also uses such values internally for <i>-V 7</i>
+			        to <i>-V 9</i>, and for <i>-V 6</i> with 32 kHz input.
+			        On average, files with these settings get up to 4.5
+			        percent smaller.</span></li>
 			    <li><span class="quality">Fixed a regression of LAME 4.1:
 			        CBR left more bits unused than the versions before,
 			        mostly at high bitrates. When the bit reservoir is full,

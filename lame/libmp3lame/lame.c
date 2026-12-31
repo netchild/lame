@@ -427,13 +427,6 @@ lame_init_qval(lame_global_flags * gfp)
 
 
 
-static double
-linear_int(double a, double b, double m)
-{
-    return a + m * (b - a);
-}
-
-
 /**
  * \internal
  * \brief Returns the default lowpass of a VBR quality.

@@ -759,6 +759,20 @@ put_be32(unsigned char *bytes, uint32_t value)
     bytes[3] = (unsigned char) value;
 }
 
+/**
+ * \internal
+ * \brief Interpolates between two values.
+ * \param a  the value at \a m 0.
+ * \param b  the value at \a m 1.
+ * \param m  the position between them.
+ * \return the value on the straight line from \a a to \a b.
+ */
+static inline double
+linear_int(double a, double b, double m)
+{
+    return a + m * (b - a);
+}
+
 /* log/log10 approximations */
     extern void init_log_table(void);
     extern ieee754_float32_t fast_log2(ieee754_float32_t x);

@@ -2314,7 +2314,7 @@ psymodel_init(lame_global_flags const *gfp)
             sk_l = sk_s = sk[0];
         }
         else {
-            sk_l = sk_s = sk[gfp->VBR_q] + gfp->VBR_q_frac * (sk[gfp->VBR_q] - sk[gfp->VBR_q + 1]);
+            sk_l = sk_s = linear_int(sk[gfp->VBR_q], sk[gfp->VBR_q + 1], gfp->VBR_q_frac);
         }
         b = 0;
         for (; b < gd->s.npart; b++) {
