@@ -3067,6 +3067,116 @@ parse_short_options(lame_t gfp, parse_state * st, char const *token, char const 
     return OPT_DONE;
 }
 
+/**
+ * @internal
+ * @brief Checks the command line as a whole, and fills in what it leaves open:
+ *        the output file, the input format and the number of channels.
+ *
+ * @param gfp          the encoder instance, with the options applied.
+ * @param st           what the options said that the instance does not hold.
+ * @param ProgramName  the name to print in the usage text.
+ * @param inPath       the input file, empty with --nogap.
+ * @param outPath      the output file. If it is empty, it gets a name made from
+ *                     the input's, except with --nogap.
+ * @param outDir       the directory for that name, or an empty string.
+ * @param num_nogap    receives the number of --nogap files. Can be NULL.
+ * @return 0 on success, -1 if the command line cannot be used.
+ */
+static int
+settle_arguments(lame_global_flags * gfp, parse_state const *st, const char *ProgramName,
+                 char *const inPath, char *const outPath, char *const outDir, int *num_nogap)
+{
+    if (unusable_number)
+        return -1;
+
+    if (!st->input_file) {
+        usage(Console_IO.Console_fp, ProgramName);
+        return -1;
+    }
+
+    if (lame_get_decode_only(gfp) && st->count_nogap > 0) {
+        error_printf("combination of nogap and decode not supported!\n");
+        return -1;
+    }
+
+    /* With --decode, -x swaps the bytes of the output, not of the input */
+    if (lame_get_decode_only(gfp)) {
+        frontend_config.decoder.swapbytes = frontend_config.reader.swapbytes;
+        frontend_config.reader.swapbytes = 0;
+    }
+
+    if (inPath[0] == '-') {
+        if (frontend_config.ui_config.silent == 0) { /* user didn't overrule default behaviour */
+            frontend_config.ui_config.silent = 1;
+        }
+    }
+#ifdef WIN32
+    else
+        dosToLongFileName(inPath);
+#endif
+
+    /* With nogap the caller names each output file from outDir. */
+    if (outPath[0] == '\0' && st->count_nogap == 0) { /* no explicit output file */
+        if (inPath[0] == '-') {
+            /* if input is stdin, default output is stdout */
+            strcpy(outPath, "-");
+        }
+        else {
+            char const* s_ext = lame_get_decode_only(gfp) ? ".wav" : ".mp3";
+            if (generateOutPath(inPath, outDir, s_ext, outPath, PATH_MAX + 1) != 0) {
+                return -1;
+            }
+        }
+    }
+
+    /* RG is enabled by default */
+    if (!st->noreplaygain)
+        lame_set_findReplayGain(gfp, 1);
+
+    /* disable VBR tags with nogap unless the VBR tags are forced */
+    if (st->nogap && lame_get_bWriteVbrTag(gfp) && st->nogap_tags == 0) {
+        console_printf("Note: Disabling VBR Xing/Info tag since it interferes with --nogap\n");
+        lame_set_bWriteVbrTag(gfp, 0);
+    }
+
+    /* some file options not allowed with stdout */
+    if (outPath[0] == '-') {
+        (void) lame_set_bWriteVbrTag(gfp, 0); /* turn off VBR tag */
+    }
+
+    /* if user did not explicitly specify input is mp3, check file name */
+    if (frontend_config.reader.input_format == sf_unknown)
+        frontend_config.reader.input_format = frontend_classify_suffix(inPath);
+
+#if !defined(HAVE_MPG123)
+    if (is_mpeg_file_format(frontend_config.reader.input_format)) {
+        report_missing_decoder();
+        return -1;
+    }
+#endif
+
+    /* default guess for number of channels */
+    if (st->autoconvert)
+        (void) lame_set_num_channels(gfp, 2);
+    else if (MONO == lame_get_mode(gfp))
+        (void) lame_set_num_channels(gfp, 1);
+    else
+        (void) lame_set_num_channels(gfp, 2);
+
+    if (lame_get_free_format(gfp)) {
+        if (lame_get_brate(gfp) < 8 || lame_get_brate(gfp) > 640) {
+            error_printf("For free format, specify a bitrate between 8 and 640 kbps\n");
+            error_printf("with the -b <bitrate> option. The lowest one that can\n");
+            error_printf("be used depends on the sample rate and the number of\n");
+            error_printf("channels; the encoder reports it if the choice is too low.\n");
+            return -1;
+        }
+    }
+    if (num_nogap != NULL)
+        *num_nogap = st->count_nogap;
+    return 0;
+}
+
 static int
 parse_args_(lame_global_flags * gfp, int argc, char **argv,
            char *const inPath, char *const outPath, char *const outDir,
@@ -3191,95 +3301,7 @@ parse_args_(lame_global_flags * gfp, int argc, char **argv,
         }
     }                   /* loop over args */
 
-    if (unusable_number)
-        return -1;
-
-    if (!st.input_file) {
-        usage(Console_IO.Console_fp, ProgramName);
-        return -1;
-    }
-
-    if (lame_get_decode_only(gfp) && st.count_nogap > 0) {
-        error_printf("combination of nogap and decode not supported!\n");
-        return -1;
-    }
-
-    /* With --decode, -x swaps the bytes of the output, not of the input */
-    if (lame_get_decode_only(gfp)) {
-        frontend_config.decoder.swapbytes = frontend_config.reader.swapbytes;
-        frontend_config.reader.swapbytes = 0;
-    }
-
-    if (inPath[0] == '-') {
-        if (frontend_config.ui_config.silent == 0) { /* user didn't overrule default behaviour */
-            frontend_config.ui_config.silent = 1;
-        }
-    }
-#ifdef WIN32
-    else
-        dosToLongFileName(inPath);
-#endif
-
-    /* With nogap the caller names each output file from outDir. */
-    if (outPath[0] == '\0' && st.count_nogap == 0) { /* no explicit output file */
-        if (inPath[0] == '-') {
-            /* if input is stdin, default output is stdout */
-            strcpy(outPath, "-");
-        }
-        else {
-            char const* s_ext = lame_get_decode_only(gfp) ? ".wav" : ".mp3";
-            if (generateOutPath(inPath, outDir, s_ext, outPath, PATH_MAX + 1) != 0) {
-                return -1;
-            }
-        }
-    }
-
-    /* RG is enabled by default */
-    if (!st.noreplaygain)
-        lame_set_findReplayGain(gfp, 1);
-
-    /* disable VBR tags with nogap unless the VBR tags are forced */
-    if (st.nogap && lame_get_bWriteVbrTag(gfp) && st.nogap_tags == 0) {
-        console_printf("Note: Disabling VBR Xing/Info tag since it interferes with --nogap\n");
-        lame_set_bWriteVbrTag(gfp, 0);
-    }
-
-    /* some file options not allowed with stdout */
-    if (outPath[0] == '-') {
-        (void) lame_set_bWriteVbrTag(gfp, 0); /* turn off VBR tag */
-    }
-
-    /* if user did not explicitly specify input is mp3, check file name */
-    if (frontend_config.reader.input_format == sf_unknown)
-        frontend_config.reader.input_format = frontend_classify_suffix(inPath);
-
-#if !defined(HAVE_MPG123)
-    if (is_mpeg_file_format(frontend_config.reader.input_format)) {
-        report_missing_decoder();
-        return -1;
-    }
-#endif
-
-    /* default guess for number of channels */
-    if (st.autoconvert)
-        (void) lame_set_num_channels(gfp, 2);
-    else if (MONO == lame_get_mode(gfp))
-        (void) lame_set_num_channels(gfp, 1);
-    else
-        (void) lame_set_num_channels(gfp, 2);
-
-    if (lame_get_free_format(gfp)) {
-        if (lame_get_brate(gfp) < 8 || lame_get_brate(gfp) > 640) {
-            error_printf("For free format, specify a bitrate between 8 and 640 kbps\n");
-            error_printf("with the -b <bitrate> option. The lowest one that can\n");
-            error_printf("be used depends on the sample rate and the number of\n");
-            error_printf("channels; the encoder reports it if the choice is too low.\n");
-            return -1;
-        }
-    }
-    if (num_nogap != NULL)
-        *num_nogap = st.count_nogap;
-    return 0;
+    return settle_arguments(gfp, &st, ProgramName, inPath, outPath, outDir, num_nogap);
 }
 
 static int

@@ -901,6 +901,77 @@ lame_encoder(lame_global_flags * gf, audio_reader * reader, FILE * outf, int nog
 
 /**
  * @internal
+ * @brief Encodes the files of --nogap one after the other, without a gap
+ *        between them.
+ *
+ * A file that cannot be read does not stop the run, any other failure does.
+ *
+ * @param gf             the encoder instance, set up for the first file.
+ * @param nogap_inPath   the input files.
+ * @param nogap_outPath  the output file of each.
+ * @param max_nogap      the number of files.
+ * @param reader         the first input, open. It is closed here.
+ * @param outf           the first output, open. It is closed here.
+ * @return 0 if every file was encoded, else the status of the first failure.
+ */
+static int
+encode_nogap_files(lame_t gf, char **nogap_inPath, char **nogap_outPath, int max_nogap,
+                   audio_reader * reader, FILE * outf)
+{
+    int     failed = 0;
+    int     first_failure = 0;
+    int     ret = 0;
+    int     i;
+
+    for (i = 0; i < max_nogap; ++i) {
+        int     use_flush_nogap = (i != (max_nogap - 1));
+        if (i > 0) {
+            /* note: if init_files changes anything, like
+               samplerate, num_channels, etc, we are screwed */
+            outf = init_files(gf, nogap_inPath[i], nogap_outPath[i], &reader, &ret);
+            if (outf == NULL) {
+                close_infile(reader);
+            }
+            else {
+                /* reinitialize bitstream for next encoding.  this is normally done
+                 * by lame_init_params(), but we cannot call that routine twice */
+                lame_init_bitstream(gf);
+            }
+        }
+        if (outf != NULL) {
+            if (use_flush_nogap)
+                input_continues_in_next_file(reader);
+            lame_set_nogap_total(gf, max_nogap);
+            lame_set_nogap_currentindex(gf, i);
+            ret = lame_encoder(gf, reader, outf, use_flush_nogap, nogap_inPath[i],
+                               nogap_outPath[i]);
+        }
+        if (ret != 0) {
+            ++failed;
+            if (first_failure == 0) {
+                first_failure = ret;
+            }
+            /* after an input failure, go on with the next file */
+            if (ret != ENCODE_INPUT_FAILED) {
+                if (i + 1 < max_nogap && frontend_config.ui_config.silent < 10) {
+                    error_printf("Stopping: %d of %d files are not encoded\n",
+                                 max_nogap - (i + 1), max_nogap);
+                }
+                break;
+            }
+        }
+    }
+    if (failed > 0) {
+        if (frontend_config.ui_config.silent < 10) {
+            error_printf("%d of %d files failed\n", failed, max_nogap);
+        }
+        ret = first_failure;
+    }
+    return ret;
+}
+
+/**
+ * @internal
  * @brief Parses the command line, then encodes or decodes the files it names.
  *
  * @param gf             the encoder instance.
@@ -993,53 +1064,7 @@ run_command_line(lame_t gf, int argc, char **argv, char **nogap_inPath, char **n
     }
     else {
         /* encode multiple input files using nogap option */
-        int     failed = 0;
-        int     first_failure = 0;
-
-        for (i = 0; i < max_nogap; ++i) {
-            int     use_flush_nogap = (i != (max_nogap - 1));
-            if (i > 0) {
-                /* note: if init_files changes anything, like
-                   samplerate, num_channels, etc, we are screwed */
-                outf = init_files(gf, nogap_inPath[i], nogap_outPath[i], &reader, &ret);
-                if (outf == NULL) {
-                    close_infile(reader);
-                }
-                else {
-                    /* reinitialize bitstream for next encoding.  this is normally done
-                     * by lame_init_params(), but we cannot call that routine twice */
-                    lame_init_bitstream(gf);
-                }
-            }
-            if (outf != NULL) {
-                if (use_flush_nogap)
-                    input_continues_in_next_file(reader);
-                lame_set_nogap_total(gf, max_nogap);
-                lame_set_nogap_currentindex(gf, i);
-                ret = lame_encoder(gf, reader, outf, use_flush_nogap, nogap_inPath[i],
-                                   nogap_outPath[i]);
-            }
-            if (ret != 0) {
-                ++failed;
-                if (first_failure == 0) {
-                    first_failure = ret;
-                }
-                /* after an input failure, go on with the next file */
-                if (ret != ENCODE_INPUT_FAILED) {
-                    if (i + 1 < max_nogap && frontend_config.ui_config.silent < 10) {
-                        error_printf("Stopping: %d of %d files are not encoded\n",
-                                     max_nogap - (i + 1), max_nogap);
-                    }
-                    break;
-                }
-            }
-        }
-        if (failed > 0) {
-            if (frontend_config.ui_config.silent < 10) {
-                error_printf("%d of %d files failed\n", failed, max_nogap);
-            }
-            ret = first_failure;
-        }
+        ret = encode_nogap_files(gf, nogap_inPath, nogap_outPath, max_nogap, reader, outf);
     }
     return ret;
 }
