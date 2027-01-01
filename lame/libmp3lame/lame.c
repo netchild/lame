@@ -683,6 +683,322 @@ lame_init_params(lame_global_flags * gfp)
     return ret;
 }
 
+/**
+ * \internal
+ * \brief Finds out which vector instructions the processor has and chooses the
+ *        routines that use them.
+ *
+ * \param gfp  the encoder instance.
+ */
+static void
+select_vector_routines(lame_global_flags const * gfp)
+{
+    lame_internal_flags *const gfc = gfp->internal_flags;
+
+    /* A request for no vector routines is also a request not to ask the
+       processor about them.  On x86 these probes are the library's only use
+       of the CPUID instruction, and there are machines - the reason the
+       option is
+       documented as a rescue for a failing start-up - where executing it is
+       itself the failure, so a caller who has already decided against the
+       vector code must be able to stop the question being asked.  Under AUTO
+       the answer is what chooses the set, so there it has to be asked. */
+    if (gfp->vector_routines_request != VECTOR_IMPL_NONE
+        && gfp->asm_optimizations.sse) {
+        gfc->CPU_features.SSE2 = has_SSE2();
+        /* AVX2 sits on top of SSE2, so it can be disabled on its own while the
+           SSE2 tier stays; disabling SSE removes the whole group above. */
+        gfc->CPU_features.AVX2 = gfp->asm_optimizations.avx2 ? has_AVX2() : 0;
+        /* The deprecated mask has no name for AVX-512 and must not grow one -
+           that is what lame_set_vector_routines() is for - so the rung above
+           inherits the AVX2 bit rather than being unreachable from the old
+           API or, worse, immune to it: a caller of the old API asking for no
+           AVX2 is asking for nothing wider than SSE2. */
+        gfc->CPU_features.AVX512 = gfp->asm_optimizations.avx2 ? has_AVX512() : 0;
+    }
+    else {
+        gfc->CPU_features.SSE2 = 0;
+        gfc->CPU_features.AVX2 = 0;
+        gfc->CPU_features.AVX512 = 0;
+    }
+
+    /* Set apart from the block above because the deprecated mask has no say
+       over it: that enumeration names x86 instruction-set families, and
+       teaching it a word for this one is precisely what
+       lame_set_vector_routines() exists to avoid.  So the ARM rung answers to
+       the request alone - which still means none turns it off, and still
+       means none asks the operating system nothing. */
+    gfc->CPU_features.NEON =
+        (gfp->vector_routines_request != VECTOR_IMPL_NONE) ? has_NEON() : 0;
+
+    /* One decision, here, before anything asks.  Every consumer of
+       vector_implementation() - the Huffman, quantization and FFT init and
+       the encode loops - runs later than this point. */
+    vector_impl_init(gfc, gfp->vector_routines_request);
+}
+
+/**
+ * \internal
+ * \brief Sets the limits of the scalefactor bands for the output sample rate.
+ *
+ * \param gfc  the internal state of the encoder.
+ */
+static void
+init_scalefac_bands(lame_internal_flags * gfc)
+{
+    SessionConfig_t const *const cfg = &gfc->cfg;
+    int     i;
+    int     j;
+
+    j = cfg->samplerate_index + (3 * cfg->version) + 6 * (cfg->samplerate_out < 16000);
+    for (i = 0; i < SBMAX_l + 1; i++)
+        gfc->scalefac_band.l[i] = sfBandIndex[j].l[i];
+
+    for (i = 0; i < PSFB21 + 1; i++) {
+        int const size = (gfc->scalefac_band.l[22] - gfc->scalefac_band.l[21]) / PSFB21;
+        int const start = gfc->scalefac_band.l[21] + i * size;
+        gfc->scalefac_band.psfb21[i] = start;
+    }
+    gfc->scalefac_band.psfb21[PSFB21] = SAMPLES_PER_GRANULE;
+
+    for (i = 0; i < SBMAX_s + 1; i++)
+        gfc->scalefac_band.s[i] = sfBandIndex[j].s[i];
+
+    for (i = 0; i < PSFB12 + 1; i++) {
+        int const size = (gfc->scalefac_band.s[13] - gfc->scalefac_band.s[12]) / PSFB12;
+        int const start = gfc->scalefac_band.s[12] + i * size;
+        gfc->scalefac_band.psfb12[i] = start;
+    }
+    gfc->scalefac_band.psfb12[PSFB12] = 192;
+}
+
+/**
+ * \internal
+ * \brief Sets the quality level and applies the preset of the bitrate mode.
+ *
+ * The preset changes only what still has its default.
+ *
+ * \param gfp  the encoder instance.
+ */
+static void
+set_mode_defaults(lame_global_flags * gfp)
+{
+    lame_internal_flags *const gfc = gfp->internal_flags;
+    SessionConfig_t const *const cfg = &gfc->cfg;
+
+    switch (cfg->vbr) {
+
+    case vbr_mt:
+    case vbr_mtrh:{
+            if (gfp->strict_ISO < 0) {
+                gfp->strict_ISO = MDB_MAXIMUM;
+            }
+            if (gfp->useTemporal < 0) {
+                gfp->useTemporal = 0; /* off by default for this VBR mode */
+            }
+
+            (void) apply_preset(gfp, V0 - 10 * gfp->VBR_q, 0);
+            /*  The newer VBR code supports only a limited
+               subset of quality levels:
+               9-5=5 are the same, uses x^3/4 quantization
+               4-0=0 are the same  5 plus best huffman divide code
+             */
+            if (gfp->quality < 0)
+                gfp->quality = LAME_DEFAULT_QUALITY;
+            if (gfp->quality < 5)
+                gfp->quality = 0;
+            if (gfp->quality > 7)
+                gfp->quality = 7;
+
+            /*  sfb21 extra only with MPEG-1 at higher sampling rates
+             */
+            if (gfp->experimentalY)
+                gfc->sv_qnt.sfb21_extra = 0;
+            else
+                gfc->sv_qnt.sfb21_extra = (cfg->samplerate_out > 44000);
+
+            break;
+
+        }
+    case vbr_rh:{
+
+            (void) apply_preset(gfp, V0 - 10 * gfp->VBR_q, 0);
+
+            /*  sfb21 extra only with MPEG-1 at higher sampling rates
+             */
+            if (gfp->experimentalY)
+                gfc->sv_qnt.sfb21_extra = 0;
+            else
+                gfc->sv_qnt.sfb21_extra = (cfg->samplerate_out > 44000);
+
+            /*  VBR needs at least the output of GPSYCHO,
+             *  so we have to garantee that by setting a minimum
+             *  quality level, actually level 6 does it.
+             *  down to level 6
+             */
+            if (gfp->quality > 6)
+                gfp->quality = 6;
+
+
+            if (gfp->quality < 0)
+                gfp->quality = LAME_DEFAULT_QUALITY;
+
+            break;
+        }
+
+    default:           /* cbr/abr */  {
+
+            /*  no sfb21 extra with CBR code
+             */
+            gfc->sv_qnt.sfb21_extra = 0;
+
+            if (gfp->quality < 0)
+                gfp->quality = LAME_DEFAULT_QUALITY;
+
+
+            if (cfg->vbr == vbr_off)
+                (void) lame_set_VBR_mean_bitrate_kbps(gfp, gfp->brate);
+            /* second, set parameters depending on bitrate */
+            (void) apply_preset(gfp, gfp->VBR_mean_bitrate_kbps, 0);
+            gfp->VBR = cfg->vbr;
+
+            break;
+        }
+    }
+}
+
+/**
+ * \internal
+ * \brief Sets the lowest and the highest bitrate of a VBR or ABR stream, and keeps
+ *        the average between them.
+ *
+ * \param gfp  the encoder instance.
+ * \return 0 on success, -1 if the lowest is above the highest.
+ */
+static int
+set_vbr_bitrate_limits(lame_global_flags * gfp)
+{
+    lame_internal_flags *const gfc = gfp->internal_flags;
+    SessionConfig_t *const cfg = &gfc->cfg;
+
+    if (cfg->vbr != vbr_off) { /* choose a min/max bitrate for VBR */
+        /* if the user didn't specify VBR_max_bitrate: */
+        cfg->vbr_min_bitrate_index = 1; /* default: allow   8 kbps (MPEG-2) or  32 kbps (MPEG-1) */
+        cfg->vbr_max_bitrate_index = 14; /* default: allow 160 kbps (MPEG-2) or 320 kbps (MPEG-1) */
+        if (cfg->samplerate_out < 16000)
+            cfg->vbr_max_bitrate_index = 8; /* default: allow 64 kbps (MPEG-2.5) */
+        if (gfp->VBR_min_bitrate_kbps) {
+            gfp->VBR_min_bitrate_kbps =
+                FindNearestBitrate(gfp->VBR_min_bitrate_kbps, cfg->version, cfg->samplerate_out);
+            cfg->vbr_min_bitrate_index =
+                BitrateIndex(gfp->VBR_min_bitrate_kbps, cfg->version, cfg->samplerate_out);
+        }
+        if (gfp->VBR_max_bitrate_kbps) {
+            gfp->VBR_max_bitrate_kbps =
+                FindNearestBitrate(gfp->VBR_max_bitrate_kbps, cfg->version, cfg->samplerate_out);
+            cfg->vbr_max_bitrate_index =
+                BitrateIndex(gfp->VBR_max_bitrate_kbps, cfg->version, cfg->samplerate_out);
+        }
+        gfp->VBR_min_bitrate_kbps = bitrate_table[cfg->version][cfg->vbr_min_bitrate_index];
+        gfp->VBR_max_bitrate_kbps = bitrate_table[cfg->version][cfg->vbr_max_bitrate_index];
+        if (cfg->vbr_min_bitrate_index > cfg->vbr_max_bitrate_index) {
+            ERRORF(gfc, "Error: the minimum bitrate of %d kbps is above the maximum of %d kbps\n",
+                   gfp->VBR_min_bitrate_kbps, gfp->VBR_max_bitrate_kbps);
+            return -1;
+        }
+        gfp->VBR_mean_bitrate_kbps =
+            Min(bitrate_table[cfg->version][cfg->vbr_max_bitrate_index],
+                gfp->VBR_mean_bitrate_kbps);
+        gfp->VBR_mean_bitrate_kbps =
+            Max(bitrate_table[cfg->version][cfg->vbr_min_bitrate_index],
+                gfp->VBR_mean_bitrate_kbps);
+    }
+    return 0;
+}
+
+/**
+ * \internal
+ * \brief Checks that a free format frame has room for audio, and that the last frames
+ *        of a resampled stream fit into the buffer that the API asks for.
+ *
+ * \param gfc  the internal state of the encoder.
+ * \return 0 if both hold, else -1.
+ */
+static int
+check_frame_sizes(lame_internal_flags const * gfc)
+{
+    SessionConfig_t const *const cfg = &gfc->cfg;
+
+    /* A free format bitrate is the caller's own number rather than one from
+       the standard's tables, so this is the first point at which anything has
+       looked at whether a frame that size can hold a frame at all. It is asked
+       here because it needs the side information length, the number of
+       granules and the output sample rate, and this is where the last of them
+       is known. */
+    if (cfg->free_format && !frame_has_room_for_audio(cfg)) {
+        int const lowest = lowest_usable_free_format_bitrate(cfg);
+
+        if (lowest > 0) {
+            ERRORF(gfc, "Error: a free format stream at %d Hz with %d channel(s) "
+                   "cannot be encoded at %d kbit/s - a frame that size has no "
+                   "room for audio beside its own side information. The lowest "
+                   "usable bitrate here is %d kbit/s.\n",
+                   cfg->samplerate_out, cfg->channels_out, cfg->avg_bitrate,
+                   lowest);
+        }
+        else {
+            ERRORF(gfc, "Error: a free format stream at %d Hz with %d channel(s) "
+                   "cannot be encoded at any bitrate this format allows.\n",
+                   cfg->samplerate_out, cfg->channels_out);
+        }
+        return -1;
+    }
+
+    if (cfg->samplerate_out > cfg->samplerate_in
+        && flush_bytes_most(cfg) > flush_buffer_promised(cfg)) {
+        ERRORF(gfc, "Error: an input sample rate of %d Hz cannot be resampled to %d Hz at"
+               " this bitrate. The last frames could need more than %d bytes, the buffer"
+               " size that lame.h asks for at lame_encode_flush(). Resample the input"
+               " first, or choose a lower bitrate.\n", cfg->samplerate_in,
+               cfg->samplerate_out, flush_buffer_promised(cfg));
+        return -1;
+    }
+    return 0;
+}
+
+#ifdef HAVE_MPG123
+/**
+ * \internal
+ * \brief Starts the decoder that measures the encoded output, if the caller asked for
+ *        it.
+ *
+ * \param gfp  the encoder instance.
+ * \return 0 on success, -1 if the decoder does not start.
+ */
+static int
+start_output_decoder(lame_global_flags const * gfp)
+{
+    lame_internal_flags *const gfc = gfp->internal_flags;
+    SessionConfig_t const *const cfg = &gfc->cfg;
+
+    if (cfg->decode_on_the_fly && !gfp->decode_only) {
+        if (gfc->hip) {
+            hip_decode_exit(gfc->hip);
+        }
+        gfc->hip = hip_decode_init();
+        if (gfc->hip == 0) {
+            ERRORF(gfc, "Error: could not start the decoder that measures the encoded output\n");
+            return -1;
+        }
+        /* report functions */
+        hip_set_errorf(gfc->hip, gfp->report.errorf);
+        hip_set_debugf(gfc->hip, gfp->report.debugf);
+        hip_set_msgf(gfc->hip, gfp->report.msgf);
+    }
+    return 0;
+}
+#endif
+
 /*! The body of \c lame_init_params(), for an instance that is not
     initialized yet. */
 /*!
@@ -701,9 +1017,7 @@ lame_init_params(lame_global_flags * gfp)
 static int
 init_params(lame_global_flags * gfp)
 {
-
     int     i;
-    int     j;
     lame_internal_flags *const gfc = gfp->internal_flags;
     SessionConfig_t *cfg;
 #ifndef HAVE_SOXR
@@ -751,47 +1065,7 @@ init_params(lame_global_flags * gfp)
     }
 #endif
 
-    /* A request for no vector routines is also a request not to ask the
-       processor about them.  On x86 these probes are the library's only use
-       of the CPUID instruction, and there are machines - the reason the
-       option is
-       documented as a rescue for a failing start-up - where executing it is
-       itself the failure, so a caller who has already decided against the
-       vector code must be able to stop the question being asked.  Under AUTO
-       the answer is what chooses the set, so there it has to be asked. */
-    if (gfp->vector_routines_request != VECTOR_IMPL_NONE
-        && gfp->asm_optimizations.sse) {
-        gfc->CPU_features.SSE2 = has_SSE2();
-        /* AVX2 sits on top of SSE2, so it can be disabled on its own while the
-           SSE2 tier stays; disabling SSE removes the whole group above. */
-        gfc->CPU_features.AVX2 = gfp->asm_optimizations.avx2 ? has_AVX2() : 0;
-        /* The deprecated mask has no name for AVX-512 and must not grow one -
-           that is what lame_set_vector_routines() is for - so the rung above
-           inherits the AVX2 bit rather than being unreachable from the old
-           API or, worse, immune to it: a caller of the old API asking for no
-           AVX2 is asking for nothing wider than SSE2. */
-        gfc->CPU_features.AVX512 = gfp->asm_optimizations.avx2 ? has_AVX512() : 0;
-    }
-    else {
-        gfc->CPU_features.SSE2 = 0;
-        gfc->CPU_features.AVX2 = 0;
-        gfc->CPU_features.AVX512 = 0;
-    }
-
-    /* Set apart from the block above because the deprecated mask has no say
-       over it: that enumeration names x86 instruction-set families, and
-       teaching it a word for this one is precisely what
-       lame_set_vector_routines() exists to avoid.  So the ARM rung answers to
-       the request alone - which still means none turns it off, and still
-       means none asks the operating system nothing. */
-    gfc->CPU_features.NEON =
-        (gfp->vector_routines_request != VECTOR_IMPL_NONE) ? has_NEON() : 0;
-
-    /* One decision, here, before anything asks.  Every consumer of
-       vector_implementation() - the Huffman, quantization and FFT init and
-       the encode loops - runs later than this point. */
-    vector_impl_init(gfc, gfp->vector_routines_request);
-
+    select_vector_routines(gfp);
 
     cfg->vbr = gfp->VBR;
     cfg->error_protection = gfp->error_protection;
@@ -1135,26 +1409,7 @@ init_params(lame_global_flags * gfp)
     if (init_bit_stream_w(gfc) != 0)
         return -1;
 
-    j = cfg->samplerate_index + (3 * cfg->version) + 6 * (cfg->samplerate_out < 16000);
-    for (i = 0; i < SBMAX_l + 1; i++)
-        gfc->scalefac_band.l[i] = sfBandIndex[j].l[i];
-
-    for (i = 0; i < PSFB21 + 1; i++) {
-        int const size = (gfc->scalefac_band.l[22] - gfc->scalefac_band.l[21]) / PSFB21;
-        int const start = gfc->scalefac_band.l[21] + i * size;
-        gfc->scalefac_band.psfb21[i] = start;
-    }
-    gfc->scalefac_band.psfb21[PSFB21] = SAMPLES_PER_GRANULE;
-
-    for (i = 0; i < SBMAX_s + 1; i++)
-        gfc->scalefac_band.s[i] = sfBandIndex[j].s[i];
-
-    for (i = 0; i < PSFB12 + 1; i++) {
-        int const size = (gfc->scalefac_band.s[13] - gfc->scalefac_band.s[12]) / PSFB12;
-        int const start = gfc->scalefac_band.s[12] + i * size;
-        gfc->scalefac_band.psfb12[i] = start;
-    }
-    gfc->scalefac_band.psfb12[PSFB12] = 192;
+    init_scalefac_bands(gfc);
 
     /* determine the mean bitrate for main data */
     if (cfg->mode_gr == 2) /* MPEG 1 */
@@ -1173,85 +1428,9 @@ init_params(lame_global_flags * gfp)
 
     }
 
-    switch (cfg->vbr) {
-
-    case vbr_mt:
-    case vbr_mtrh:{
-            if (gfp->strict_ISO < 0) {
-                gfp->strict_ISO = MDB_MAXIMUM;
-            }
-            if (gfp->useTemporal < 0) {
-                gfp->useTemporal = 0; /* off by default for this VBR mode */
-            }
-
-            (void) apply_preset(gfp, V0 - 10 * gfp->VBR_q, 0);
-            /*  The newer VBR code supports only a limited
-               subset of quality levels:
-               9-5=5 are the same, uses x^3/4 quantization
-               4-0=0 are the same  5 plus best huffman divide code
-             */
-            if (gfp->quality < 0)
-                gfp->quality = LAME_DEFAULT_QUALITY;
-            if (gfp->quality < 5)
-                gfp->quality = 0;
-            if (gfp->quality > 7)
-                gfp->quality = 7;
-
-            /*  sfb21 extra only with MPEG-1 at higher sampling rates
-             */
-            if (gfp->experimentalY)
-                gfc->sv_qnt.sfb21_extra = 0;
-            else
-                gfc->sv_qnt.sfb21_extra = (cfg->samplerate_out > 44000);
-
-            break;
-
-        }
-    case vbr_rh:{
-
-            (void) apply_preset(gfp, V0 - 10 * gfp->VBR_q, 0);
-
-            /*  sfb21 extra only with MPEG-1 at higher sampling rates
-             */
-            if (gfp->experimentalY)
-                gfc->sv_qnt.sfb21_extra = 0;
-            else
-                gfc->sv_qnt.sfb21_extra = (cfg->samplerate_out > 44000);
-
-            /*  VBR needs at least the output of GPSYCHO,
-             *  so we have to garantee that by setting a minimum
-             *  quality level, actually level 6 does it.
-             *  down to level 6
-             */
-            if (gfp->quality > 6)
-                gfp->quality = 6;
-
-
-            if (gfp->quality < 0)
-                gfp->quality = LAME_DEFAULT_QUALITY;
-
-            break;
-        }
-
-    default:           /* cbr/abr */  {
-
-            /*  no sfb21 extra with CBR code
-             */
-            gfc->sv_qnt.sfb21_extra = 0;
-
-            if (gfp->quality < 0)
-                gfp->quality = LAME_DEFAULT_QUALITY;
-
-
-            if (cfg->vbr == vbr_off)
-                (void) lame_set_VBR_mean_bitrate_kbps(gfp, gfp->brate);
-            /* second, set parameters depending on bitrate */
-            (void) apply_preset(gfp, gfp->VBR_mean_bitrate_kbps, 0);
-            gfp->VBR = cfg->vbr;
-
-            break;
-        }
-    }
+    /* A preset sets only what still has its default, so it comes before the
+       defaults that all modes share. */
+    set_mode_defaults(gfp);
 
     /*initialize default values common for all modes */
 
@@ -1271,39 +1450,8 @@ init_params(lame_global_flags * gfp)
         gfc->sv_qnt.masking_lower_s = pow(10.0, gfc->sv_qnt.mask_adjust_short * 0.1);
     }
 
-
-    if (cfg->vbr != vbr_off) { /* choose a min/max bitrate for VBR */
-        /* if the user didn't specify VBR_max_bitrate: */
-        cfg->vbr_min_bitrate_index = 1; /* default: allow   8 kbps (MPEG-2) or  32 kbps (MPEG-1) */
-        cfg->vbr_max_bitrate_index = 14; /* default: allow 160 kbps (MPEG-2) or 320 kbps (MPEG-1) */
-        if (cfg->samplerate_out < 16000)
-            cfg->vbr_max_bitrate_index = 8; /* default: allow 64 kbps (MPEG-2.5) */
-        if (gfp->VBR_min_bitrate_kbps) {
-            gfp->VBR_min_bitrate_kbps =
-                FindNearestBitrate(gfp->VBR_min_bitrate_kbps, cfg->version, cfg->samplerate_out);
-            cfg->vbr_min_bitrate_index =
-                BitrateIndex(gfp->VBR_min_bitrate_kbps, cfg->version, cfg->samplerate_out);
-        }
-        if (gfp->VBR_max_bitrate_kbps) {
-            gfp->VBR_max_bitrate_kbps =
-                FindNearestBitrate(gfp->VBR_max_bitrate_kbps, cfg->version, cfg->samplerate_out);
-            cfg->vbr_max_bitrate_index =
-                BitrateIndex(gfp->VBR_max_bitrate_kbps, cfg->version, cfg->samplerate_out);
-        }
-        gfp->VBR_min_bitrate_kbps = bitrate_table[cfg->version][cfg->vbr_min_bitrate_index];
-        gfp->VBR_max_bitrate_kbps = bitrate_table[cfg->version][cfg->vbr_max_bitrate_index];
-        if (cfg->vbr_min_bitrate_index > cfg->vbr_max_bitrate_index) {
-            ERRORF(gfc, "Error: the minimum bitrate of %d kbps is above the maximum of %d kbps\n",
-                   gfp->VBR_min_bitrate_kbps, gfp->VBR_max_bitrate_kbps);
-            return -1;
-        }
-        gfp->VBR_mean_bitrate_kbps =
-            Min(bitrate_table[cfg->version][cfg->vbr_max_bitrate_index],
-                gfp->VBR_mean_bitrate_kbps);
-        gfp->VBR_mean_bitrate_kbps =
-            Max(bitrate_table[cfg->version][cfg->vbr_min_bitrate_index],
-                gfp->VBR_mean_bitrate_kbps);
-    }
+    if (set_vbr_bitrate_limits(gfp) != 0)
+        return -1;
 
     cfg->preset = gfp->preset;
     cfg->write_lame_tag = gfp->write_lame_tag;
@@ -1314,40 +1462,8 @@ init_params(lame_global_flags * gfp)
     cfg->vbr_avg_bitrate_kbps = gfp->VBR_mean_bitrate_kbps;
     cfg->compression_ratio = gfp->compression_ratio;
 
-    /* A free format bitrate is the caller's own number rather than one from
-       the standard's tables, so this is the first point at which anything has
-       looked at whether a frame that size can hold a frame at all. It is asked
-       here because it needs the side information length, the number of
-       granules and the output sample rate, and this is where the last of them
-       is known. */
-    if (cfg->free_format && !frame_has_room_for_audio(cfg)) {
-        int const lowest = lowest_usable_free_format_bitrate(cfg);
-
-        if (lowest > 0) {
-            ERRORF(gfc, "Error: a free format stream at %d Hz with %d channel(s) "
-                   "cannot be encoded at %d kbit/s - a frame that size has no "
-                   "room for audio beside its own side information. The lowest "
-                   "usable bitrate here is %d kbit/s.\n",
-                   cfg->samplerate_out, cfg->channels_out, cfg->avg_bitrate,
-                   lowest);
-        }
-        else {
-            ERRORF(gfc, "Error: a free format stream at %d Hz with %d channel(s) "
-                   "cannot be encoded at any bitrate this format allows.\n",
-                   cfg->samplerate_out, cfg->channels_out);
-        }
+    if (check_frame_sizes(gfc) != 0)
         return -1;
-    }
-
-    if (cfg->samplerate_out > cfg->samplerate_in
-        && flush_bytes_most(cfg) > flush_buffer_promised(cfg)) {
-        ERRORF(gfc, "Error: an input sample rate of %d Hz cannot be resampled to %d Hz at"
-               " this bitrate. The last frames could need more than %d bytes, the buffer"
-               " size that lame.h asks for at lame_encode_flush(). Resample the input"
-               " first, or choose a lower bitrate.\n", cfg->samplerate_in,
-               cfg->samplerate_out, flush_buffer_promised(cfg));
-        return -1;
-    }
     if (resampler_init(gfc) != 0)
         return -1;
 
@@ -1504,20 +1620,8 @@ init_params(lame_global_flags * gfp)
     }
 
 #ifdef HAVE_MPG123
-    if (cfg->decode_on_the_fly && !gfp->decode_only) {
-        if (gfc->hip) {
-            hip_decode_exit(gfc->hip);
-        }
-        gfc->hip = hip_decode_init();
-        if (gfc->hip == 0) {
-            ERRORF(gfc, "Error: could not start the decoder that measures the encoded output\n");
-            return -1;
-        }
-        /* report functions */
-        hip_set_errorf(gfc->hip, gfp->report.errorf);
-        hip_set_debugf(gfc->hip, gfp->report.debugf);
-        hip_set_msgf(gfc->hip, gfp->report.msgf);
-    }
+    if (start_output_decoder(gfp) != 0)
+        return -1;
 #endif
     /* updating lame internal flags finished successful */
     gfc->lame_init_params_successful = 1;
