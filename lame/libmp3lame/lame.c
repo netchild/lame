@@ -739,6 +739,276 @@ select_vector_routines(lame_global_flags const * gfp)
 
 /**
  * \internal
+ * \brief Settles the bitrate, from a compression ratio if the caller gave one, and
+ *        keeps the average bitrate within the limits of the output sample rate.
+ *
+ * \param gfp  the encoder instance.
+ */
+static void
+choose_bitrate(lame_global_flags * gfp)
+{
+    SessionConfig_t *const cfg = &gfp->internal_flags->cfg;
+
+    if (cfg->vbr == vbr_off && gfp->VBR_mean_bitrate_kbps != 128 && gfp->brate == 0)
+        gfp->brate = gfp->VBR_mean_bitrate_kbps;
+
+    switch (cfg->vbr) {
+    case vbr_off:
+    case vbr_mtrh:
+    case vbr_mt:
+        /* these modes can handle free format condition */
+        break;
+    default:
+        gfp->free_format = 0; /* mode can't be mixed with free format */
+        break;
+    }
+
+    cfg->free_format = gfp->free_format;
+
+    if (cfg->vbr == vbr_off && gfp->brate == 0) {
+        /* no bitrate or compression ratio specified, use 11.025 */
+        if (EQ(gfp->compression_ratio, 0.0))
+            gfp->compression_ratio = 11.025; /* rate to compress a CD down to exactly 128000 bps */
+    }
+
+    /* find bitrate if user specify a compression ratio */
+    if (cfg->vbr == vbr_off && gfp->compression_ratio > 0) {
+
+        if (gfp->samplerate_out == 0)
+            gfp->samplerate_out = map2MP3Frequency((int) (0.97 * gfp->samplerate_in)); /* round up with a margin of 3% */
+
+        /* choose a bitrate for the output samplerate which achieves
+         * specified compression ratio
+         */
+        {
+            /* a small enough ratio asks for more kbit/s than an int holds;
+               cap it where bits per second still fit */
+            double const kbps = gfp->samplerate_out * 16 * cfg->channels_out / (1.e3 * gfp->compression_ratio);
+            gfp->brate = kbps < INT_MAX / 1000 ? (int) kbps : INT_MAX / 1000;
+        }
+
+        /* we need the version for the bitrate table look up */
+        cfg->samplerate_index = SmpFrqIndex(gfp->samplerate_out, &cfg->version);
+        assert(cfg->samplerate_index >=0);
+
+        if (!cfg->free_format) /* for non Free Format find the nearest allowed bitrate */
+            gfp->brate = FindNearestBitrate(gfp->brate, cfg->version, gfp->samplerate_out);
+    }
+    /* A free format bitrate above MAX_FREE_FORMAT_KBPS is encoded at that limit.
+       A negative one becomes 0, which the check for room in a frame refuses. */
+    if (cfg->free_format)
+        gfp->brate = Max(0, Min(gfp->brate, MAX_FREE_FORMAT_KBPS));
+    if (gfp->samplerate_out) {
+        if (gfp->samplerate_out < 16000) {
+            gfp->VBR_mean_bitrate_kbps = Max(gfp->VBR_mean_bitrate_kbps, 8);
+            gfp->VBR_mean_bitrate_kbps = Min(gfp->VBR_mean_bitrate_kbps, 64);
+        }
+        else if (gfp->samplerate_out < 32000) {
+            gfp->VBR_mean_bitrate_kbps = Max(gfp->VBR_mean_bitrate_kbps, 8);
+            gfp->VBR_mean_bitrate_kbps = Min(gfp->VBR_mean_bitrate_kbps, 160);
+        }
+        else {
+            gfp->VBR_mean_bitrate_kbps = Max(gfp->VBR_mean_bitrate_kbps, 32);
+            gfp->VBR_mean_bitrate_kbps = Min(gfp->VBR_mean_bitrate_kbps, 320);
+        }
+    }
+}
+
+/**
+ * \internal
+ * \brief Chooses a lower output sample rate for a low VBR quality, and converts the
+ *        quality to the scale of that rate.
+ *
+ * It applies to the default VBR mode while no output sample rate is set.
+ *
+ * \param gfp  the encoder instance.
+ */
+static void
+map_vbr_quality(lame_global_flags * gfp)
+{
+    SessionConfig_t const *const cfg = &gfp->internal_flags->cfg;
+    int     i;
+
+    /* WORK IN PROGRESS */
+    /* mapping VBR scale to internal VBR quality settings */
+    if (gfp->samplerate_out == 0 && (cfg->vbr == vbr_mt || cfg->vbr == vbr_mtrh)) {
+        float const qval = gfp->VBR_q + gfp->VBR_q_frac;
+        struct q_map { int sr_a; float qa, qb, ta, tb; };
+        struct q_map const m[9]
+        = { {48000, 0.0,6.5,  0.0,6.5}
+          , {44100, 0.0,6.5,  0.0,6.5}
+          , {32000, 6.5,8.0,  5.2,6.5}
+          , {24000, 8.0,8.5,  5.2,6.0}
+          , {22050, 8.5,9.01, 5.2,6.5}
+          , {16000, 9.01,9.4, 4.9,6.5}
+          , {12000, 9.4,9.6,  4.5,6.0}
+          , {11025, 9.6,9.9,  5.1,6.5}
+          , { 8000, 9.9,10.,  4.9,6.5}
+        };
+        for (i = 2; i < (int) dimension_of(m); ++i) {
+            if (gfp->samplerate_in == m[i].sr_a) {
+                if (qval < m[i].qa) {
+                    double d = qval / m[i].qa;
+                    d = d * m[i].ta;
+                    gfp->VBR_q = (int)d;
+                    gfp->VBR_q_frac = d - gfp->VBR_q;
+                }
+            }
+            if (gfp->samplerate_in >= m[i].sr_a) {
+                if (m[i].qa <= qval && qval < m[i].qb) {
+                    float const q_ = m[i].qb-m[i].qa;
+                    float const t_ = m[i].tb-m[i].ta;
+                    double d = m[i].ta + t_ * (qval-m[i].qa) / q_;
+                    gfp->VBR_q = (int)d;
+                    gfp->VBR_q_frac = d - gfp->VBR_q;
+                    gfp->samplerate_out = m[i].sr_a;
+                    if (gfp->lowpassfreq == 0) {
+                        gfp->lowpassfreq = -1;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/**
+ * \internal
+ * \brief Chooses the lowpass frequency and the output sample rate where the caller
+ *        did not.
+ *
+ * \param gfp  the encoder instance.
+ */
+static void
+choose_lowpass_and_output_rate(lame_global_flags * gfp)
+{
+    SessionConfig_t const *const cfg = &gfp->internal_flags->cfg;
+
+    /****************************************************************/
+    /* if a filter has not been enabled, see if we should add one: */
+    /****************************************************************/
+    if (gfp->lowpassfreq == 0) {
+        double  lowpass = 16000;
+        double  highpass;
+
+        switch (cfg->vbr) {
+        case vbr_off:{
+                optimum_bandwidth(&lowpass, &highpass, gfp->brate);
+                break;
+            }
+        case vbr_abr:{
+                optimum_bandwidth(&lowpass, &highpass, gfp->VBR_mean_bitrate_kbps);
+                break;
+            }
+        case vbr_rh:{
+                int const x[11] = {
+                    19500, 19000, 18600, 18000, 17500, 16000, 15600, 14900, 12500, 10000, 3950
+                };
+                lowpass = default_lowpass(x, 19500, gfp->VBR_q, gfp->VBR_q_frac);
+                break;
+            }
+        case vbr_mtrh:
+        case vbr_mt:{
+                int const x[11] = {
+                    24000, 19500, 18500, 18000, 17500, 17000, 16500, 15600, 15200, 7230, 3950
+                };
+                lowpass = default_lowpass(x, 21500, gfp->VBR_q, gfp->VBR_q_frac);
+                break;
+            }
+        default:{
+                int const x[11] = {
+                    19500, 19000, 18500, 18000, 17500, 16500, 15500, 14500, 12500, 9500, 3950
+                };
+                lowpass = default_lowpass(x, 19500, gfp->VBR_q, gfp->VBR_q_frac);
+            }
+        }
+
+        if (gfp->mode == MONO && (cfg->vbr == vbr_off || cfg->vbr == vbr_abr))
+            lowpass *= 1.5;
+
+        gfp->lowpassfreq = lowpass;
+    }
+
+    if (gfp->samplerate_out == 0) {
+        if (gfp->lowpassfreq > gfp->samplerate_in / 2) {
+            gfp->lowpassfreq = gfp->samplerate_in / 2;
+        }
+        gfp->samplerate_out = optimum_samplefreq((int) gfp->lowpassfreq, gfp->samplerate_in);
+    }
+    if (cfg->vbr == vbr_mt || cfg->vbr == vbr_mtrh) {
+        gfp->lowpassfreq = Min(24000, gfp->lowpassfreq);
+    }
+    else {
+        gfp->lowpassfreq = Min(20500, gfp->lowpassfreq);
+    }
+    gfp->lowpassfreq = Min(gfp->samplerate_out / 2, gfp->lowpassfreq);
+}
+
+/**
+ * \internal
+ * \brief Sets the compression ratio: for VBR an estimate from the quality, else the
+ *        ratio of the bitrate.
+ *
+ * \param gfp  the encoder instance.
+ */
+static void
+guess_compression_ratio(lame_global_flags * gfp)
+{
+    SessionConfig_t const *const cfg = &gfp->internal_flags->cfg;
+
+    /*
+     *  sample freq       bitrate     compression ratio
+     *     [kHz]      [kbps/channel]   for 16 bit input
+     *     44.1            56               12.6
+     *     44.1            64               11.025
+     *     44.1            80                8.82
+     *     22.05           24               14.7
+     *     22.05           32               11.025
+     *     22.05           40                8.82
+     *     16              16               16.0
+     *     16              24               10.667
+     *
+     */
+    /*
+     *  For VBR, take a guess at the compression_ratio.
+     *  For example:
+     *
+     *    VBR_q    compression     like
+     *     -        4.4         320 kbps/44 kHz
+     *   0...1      5.5         256 kbps/44 kHz
+     *     2        7.3         192 kbps/44 kHz
+     *     4        8.8         160 kbps/44 kHz
+     *     6       11           128 kbps/44 kHz
+     *     9       14.7          96 kbps
+     *
+     *  for lower bitrates, downsample with --resample
+     */
+
+    assert(gfp->VBR_q <= 9);
+    assert(gfp->VBR_q >= 0);
+    switch (cfg->vbr) {
+    case vbr_mt:
+    case vbr_rh:
+    case vbr_mtrh:
+        {
+            /*numbers are a bit strange, but they determine the lowpass value */
+            FLOAT const cmp[] = { 5.7, 6.5, 7.3, 8.2, 10, 11.9, 13, 14, 15, 16.5 };
+            gfp->compression_ratio = cmp[gfp->VBR_q];
+        }
+        break;
+    case vbr_abr:
+        gfp->compression_ratio =
+            cfg->samplerate_out * 16 * cfg->channels_out / (1.e3 * gfp->VBR_mean_bitrate_kbps);
+        break;
+    default:
+        if (gfp->brate > 0)
+            gfp->compression_ratio = cfg->samplerate_out * 16 * cfg->channels_out / (1.e3 * gfp->brate);
+        break;
+    }
+}
+
+/**
+ * \internal
  * \brief Sets the limits of the scalefactor bands for the output sample rate.
  *
  * \param gfc  the internal state of the encoder.
@@ -966,6 +1236,146 @@ check_frame_sizes(lame_internal_flags const * gfc)
     return 0;
 }
 
+/**
+ * \internal
+ * \brief Sets the defaults of the psychoacoustic model and copies its settings into
+ *        the session configuration.
+ *
+ * \param gfp  the encoder instance.
+ */
+static void
+set_psychoacoustic_config(lame_global_flags * gfp)
+{
+    lame_internal_flags *const gfc = gfp->internal_flags;
+    SessionConfig_t *const cfg = &gfc->cfg;
+
+    /*  automatic ATH adjustment on
+     */
+    if (gfp->athaa_type < 0)
+        gfp->athaa_type = 3;
+    gfc->ATH->use_adjust = gfp->athaa_type;
+
+
+    /* initialize internal adaptive ATH settings  -jd */
+    gfc->ATH->aa_sensitivity_p = pow(10.0, gfp->athaa_sensitivity / -10.0);
+
+
+    if (gfp->short_blocks == short_block_not_set) {
+        gfp->short_blocks = short_block_allowed;
+    }
+
+    /*Note Jan/2003: Many hardware decoders cannot handle short blocks in regular
+       stereo mode unless they are coupled (same type in both channels)
+       it is a rare event (1 frame per min. or so) that LAME would use
+       uncoupled short blocks, so lets turn them off until we decide
+       how to handle this.  No other encoders allow uncoupled short blocks,
+       even though it is in the standard.  */
+    /* rh 20040217: coupling makes no sense for mono and dual-mono streams
+     */
+    if (gfp->short_blocks == short_block_allowed
+        && (cfg->mode == JOINT_STEREO || cfg->mode == STEREO)) {
+        gfp->short_blocks = short_block_coupled;
+    }
+
+    cfg->short_blocks = gfp->short_blocks;
+
+
+    if (lame_get_quant_comp(gfp) < 0)
+        (void) lame_set_quant_comp(gfp, 1);
+    if (lame_get_quant_comp_short(gfp) < 0)
+        (void) lame_set_quant_comp_short(gfp, 0);
+
+    if (lame_get_msfix(gfp) < 0)
+        lame_set_msfix(gfp, 0);
+
+    /* select psychoacoustic model */
+    (void) lame_set_exp_nspsytune(gfp, lame_get_exp_nspsytune(gfp) | 1);
+
+    if (gfp->ATHtype < 0)
+        gfp->ATHtype = 4;
+
+    if (gfp->ATHcurve < 0)
+        gfp->ATHcurve = 4;
+
+    if (gfp->interChRatio < 0)
+        gfp->interChRatio = 0;
+
+    if (gfp->useTemporal < 0)
+        gfp->useTemporal = 1; /* on by default */
+
+
+    cfg->interChRatio = gfp->interChRatio;
+    cfg->msfix = gfp->msfix;
+    cfg->ATH_offset_db = 0-gfp->ATH_lower_db;
+    cfg->ATH_offset_factor = powf(10.f, cfg->ATH_offset_db * 0.1f);
+    cfg->ATHcurve = gfp->ATHcurve;
+    cfg->ATHtype = gfp->ATHtype;
+    cfg->ATHonly = gfp->ATHonly;
+    cfg->ATHshort = gfp->ATHshort;
+    cfg->noATH = gfp->noATH;
+
+    cfg->quant_comp = gfp->quant_comp;
+    cfg->quant_comp_short = gfp->quant_comp_short;
+
+    cfg->use_temporal_masking_effect = gfp->useTemporal;
+    if (cfg->mode == JOINT_STEREO) {
+        cfg->use_safe_joint_stereo = gfp->exp_nspsytune & 2;
+    }
+    else {
+        cfg->use_safe_joint_stereo = 0;
+    }
+    {
+        cfg->adjust_bass_db = nspsytune_db(gfp->exp_nspsytune, 2);
+        cfg->adjust_alto_db = nspsytune_db(gfp->exp_nspsytune, 8);
+        cfg->adjust_treble_db = nspsytune_db(gfp->exp_nspsytune, 14);
+        /*  to be compatible with Naoki's original code, the next 6 bits
+         *  define only the amount of changing treble for sfb21 */
+        cfg->adjust_sfb21_db = nspsytune_db(gfp->exp_nspsytune, 20) + cfg->adjust_treble_db;
+    }
+}
+
+/**
+ * \internal
+ * \brief Sets the matrix that scales the input and mixes it down to mono.
+ *
+ * \param gfp  the encoder instance.
+ */
+static void
+set_pcm_transform(lame_global_flags const * gfp)
+{
+    SessionConfig_t *const cfg = &gfp->internal_flags->cfg;
+
+    /* Setting up the PCM input data transform matrix, to apply 
+     * user defined re-scaling, and or two-to-one channel downmix.
+     */
+    {
+        FLOAT   m[2][2] = { {1.0f, 0.0f}, {0.0f, 1.0f} };
+
+        /* user selected scaling of the samples */
+        m[0][0] *= gfp->scale;
+        m[0][1] *= gfp->scale;
+        m[1][0] *= gfp->scale;
+        m[1][1] *= gfp->scale;
+        /* user selected scaling of the channel 0 (left) samples */
+        m[0][0] *= gfp->scale_left;
+        m[0][1] *= gfp->scale_left;
+        /* user selected scaling of the channel 1 (right) samples */
+        m[1][0] *= gfp->scale_right;
+        m[1][1] *= gfp->scale_right;
+        /* Downsample to Mono if 2 channels in and 1 channel out */
+        if (cfg->channels_in == 2 && cfg->channels_out == 1) {
+            m[0][0] = 0.5f * (m[0][0] + m[1][0]);
+            m[0][1] = 0.5f * (m[0][1] + m[1][1]);
+            m[1][0] = 0;
+            m[1][1] = 0;
+        }
+        cfg->pcm_transform[0][0] = m[0][0];
+        cfg->pcm_transform[0][1] = m[0][1];
+        cfg->pcm_transform[1][0] = m[1][0];
+        cfg->pcm_transform[1][1] = m[1][1];
+    }
+}
+
 #ifdef HAVE_MPG123
 /**
  * \internal
@@ -1017,7 +1427,6 @@ start_output_decoder(lame_global_flags const * gfp)
 static int
 init_params(lame_global_flags * gfp)
 {
-    int     i;
     lame_internal_flags *const gfc = gfp->internal_flags;
     SessionConfig_t *cfg;
 #ifndef HAVE_SOXR
@@ -1082,169 +1491,11 @@ init_params(lame_global_flags * gfp)
         gfp->force_ms = 0; /* forced mid/side stereo for j-stereo only */
     cfg->force_ms = gfp->force_ms;
 
-    if (cfg->vbr == vbr_off && gfp->VBR_mean_bitrate_kbps != 128 && gfp->brate == 0)
-        gfp->brate = gfp->VBR_mean_bitrate_kbps;
+    choose_bitrate(gfp);
 
-    switch (cfg->vbr) {
-    case vbr_off:
-    case vbr_mtrh:
-    case vbr_mt:
-        /* these modes can handle free format condition */
-        break;
-    default:
-        gfp->free_format = 0; /* mode can't be mixed with free format */
-        break;
-    }
+    map_vbr_quality(gfp);
 
-    cfg->free_format = gfp->free_format;
-
-    if (cfg->vbr == vbr_off && gfp->brate == 0) {
-        /* no bitrate or compression ratio specified, use 11.025 */
-        if (EQ(gfp->compression_ratio, 0.0))
-            gfp->compression_ratio = 11.025; /* rate to compress a CD down to exactly 128000 bps */
-    }
-
-    /* find bitrate if user specify a compression ratio */
-    if (cfg->vbr == vbr_off && gfp->compression_ratio > 0) {
-
-        if (gfp->samplerate_out == 0)
-            gfp->samplerate_out = map2MP3Frequency((int) (0.97 * gfp->samplerate_in)); /* round up with a margin of 3% */
-
-        /* choose a bitrate for the output samplerate which achieves
-         * specified compression ratio
-         */
-        {
-            /* a small enough ratio asks for more kbit/s than an int holds;
-               cap it where bits per second still fit */
-            double const kbps = gfp->samplerate_out * 16 * cfg->channels_out / (1.e3 * gfp->compression_ratio);
-            gfp->brate = kbps < INT_MAX / 1000 ? (int) kbps : INT_MAX / 1000;
-        }
-
-        /* we need the version for the bitrate table look up */
-        cfg->samplerate_index = SmpFrqIndex(gfp->samplerate_out, &cfg->version);
-        assert(cfg->samplerate_index >=0);
-
-        if (!cfg->free_format) /* for non Free Format find the nearest allowed bitrate */
-            gfp->brate = FindNearestBitrate(gfp->brate, cfg->version, gfp->samplerate_out);
-    }
-    /* A free format bitrate above MAX_FREE_FORMAT_KBPS is encoded at that limit.
-       A negative one becomes 0, which the check for room in a frame refuses. */
-    if (cfg->free_format)
-        gfp->brate = Max(0, Min(gfp->brate, MAX_FREE_FORMAT_KBPS));
-    if (gfp->samplerate_out) {
-        if (gfp->samplerate_out < 16000) {
-            gfp->VBR_mean_bitrate_kbps = Max(gfp->VBR_mean_bitrate_kbps, 8);
-            gfp->VBR_mean_bitrate_kbps = Min(gfp->VBR_mean_bitrate_kbps, 64);
-        }
-        else if (gfp->samplerate_out < 32000) {
-            gfp->VBR_mean_bitrate_kbps = Max(gfp->VBR_mean_bitrate_kbps, 8);
-            gfp->VBR_mean_bitrate_kbps = Min(gfp->VBR_mean_bitrate_kbps, 160);
-        }
-        else {
-            gfp->VBR_mean_bitrate_kbps = Max(gfp->VBR_mean_bitrate_kbps, 32);
-            gfp->VBR_mean_bitrate_kbps = Min(gfp->VBR_mean_bitrate_kbps, 320);
-        }
-    }
-    /* WORK IN PROGRESS */
-    /* mapping VBR scale to internal VBR quality settings */
-    if (gfp->samplerate_out == 0 && (cfg->vbr == vbr_mt || cfg->vbr == vbr_mtrh)) {
-        float const qval = gfp->VBR_q + gfp->VBR_q_frac;
-        struct q_map { int sr_a; float qa, qb, ta, tb; };
-        struct q_map const m[9]
-        = { {48000, 0.0,6.5,  0.0,6.5}
-          , {44100, 0.0,6.5,  0.0,6.5}
-          , {32000, 6.5,8.0,  5.2,6.5}
-          , {24000, 8.0,8.5,  5.2,6.0}
-          , {22050, 8.5,9.01, 5.2,6.5}
-          , {16000, 9.01,9.4, 4.9,6.5}
-          , {12000, 9.4,9.6,  4.5,6.0}
-          , {11025, 9.6,9.9,  5.1,6.5}
-          , { 8000, 9.9,10.,  4.9,6.5}
-        };
-        for (i = 2; i < (int) dimension_of(m); ++i) {
-            if (gfp->samplerate_in == m[i].sr_a) {
-                if (qval < m[i].qa) {
-                    double d = qval / m[i].qa;
-                    d = d * m[i].ta;
-                    gfp->VBR_q = (int)d;
-                    gfp->VBR_q_frac = d - gfp->VBR_q;
-                }
-            }
-            if (gfp->samplerate_in >= m[i].sr_a) {
-                if (m[i].qa <= qval && qval < m[i].qb) {
-                    float const q_ = m[i].qb-m[i].qa;
-                    float const t_ = m[i].tb-m[i].ta;
-                    double d = m[i].ta + t_ * (qval-m[i].qa) / q_;
-                    gfp->VBR_q = (int)d;
-                    gfp->VBR_q_frac = d - gfp->VBR_q;
-                    gfp->samplerate_out = m[i].sr_a;
-                    if (gfp->lowpassfreq == 0) {
-                        gfp->lowpassfreq = -1;
-                    }
-                    break;
-                }
-            }
-        }
-    }
-
-    /****************************************************************/
-    /* if a filter has not been enabled, see if we should add one: */
-    /****************************************************************/
-    if (gfp->lowpassfreq == 0) {
-        double  lowpass = 16000;
-        double  highpass;
-
-        switch (cfg->vbr) {
-        case vbr_off:{
-                optimum_bandwidth(&lowpass, &highpass, gfp->brate);
-                break;
-            }
-        case vbr_abr:{
-                optimum_bandwidth(&lowpass, &highpass, gfp->VBR_mean_bitrate_kbps);
-                break;
-            }
-        case vbr_rh:{
-                int const x[11] = {
-                    19500, 19000, 18600, 18000, 17500, 16000, 15600, 14900, 12500, 10000, 3950
-                };
-                lowpass = default_lowpass(x, 19500, gfp->VBR_q, gfp->VBR_q_frac);
-                break;
-            }
-        case vbr_mtrh:
-        case vbr_mt:{
-                int const x[11] = {
-                    24000, 19500, 18500, 18000, 17500, 17000, 16500, 15600, 15200, 7230, 3950
-                };
-                lowpass = default_lowpass(x, 21500, gfp->VBR_q, gfp->VBR_q_frac);
-                break;
-            }
-        default:{
-                int const x[11] = {
-                    19500, 19000, 18500, 18000, 17500, 16500, 15500, 14500, 12500, 9500, 3950
-                };
-                lowpass = default_lowpass(x, 19500, gfp->VBR_q, gfp->VBR_q_frac);
-            }
-        }
-
-        if (gfp->mode == MONO && (cfg->vbr == vbr_off || cfg->vbr == vbr_abr))
-            lowpass *= 1.5;
-
-        gfp->lowpassfreq = lowpass;
-    }
-
-    if (gfp->samplerate_out == 0) {
-        if (gfp->lowpassfreq > gfp->samplerate_in / 2) {
-            gfp->lowpassfreq = gfp->samplerate_in / 2;
-        }
-        gfp->samplerate_out = optimum_samplefreq((int) gfp->lowpassfreq, gfp->samplerate_in);
-    }
-    if (cfg->vbr == vbr_mt || cfg->vbr == vbr_mtrh) {
-        gfp->lowpassfreq = Min(24000, gfp->lowpassfreq);
-    }
-    else {
-        gfp->lowpassfreq = Min(20500, gfp->lowpassfreq);
-    }
-    gfp->lowpassfreq = Min(gfp->samplerate_out / 2, gfp->lowpassfreq);
+    choose_lowpass_and_output_rate(gfp);
 
     if (cfg->vbr == vbr_off && gfp->brate > 0) {
         gfp->compression_ratio = gfp->samplerate_out * 16 * cfg->channels_out / (1.e3 * gfp->brate);
@@ -1279,57 +1530,7 @@ init_params(lame_global_flags * gfp)
 #endif
     cfg->mode_gr = cfg->samplerate_out <= 24000 ? 1 : 2; /* Number of granules per frame */
 
-
-    /*
-     *  sample freq       bitrate     compression ratio
-     *     [kHz]      [kbps/channel]   for 16 bit input
-     *     44.1            56               12.6
-     *     44.1            64               11.025
-     *     44.1            80                8.82
-     *     22.05           24               14.7
-     *     22.05           32               11.025
-     *     22.05           40                8.82
-     *     16              16               16.0
-     *     16              24               10.667
-     *
-     */
-    /*
-     *  For VBR, take a guess at the compression_ratio.
-     *  For example:
-     *
-     *    VBR_q    compression     like
-     *     -        4.4         320 kbps/44 kHz
-     *   0...1      5.5         256 kbps/44 kHz
-     *     2        7.3         192 kbps/44 kHz
-     *     4        8.8         160 kbps/44 kHz
-     *     6       11           128 kbps/44 kHz
-     *     9       14.7          96 kbps
-     *
-     *  for lower bitrates, downsample with --resample
-     */
-
-    assert(gfp->VBR_q <= 9);
-    assert(gfp->VBR_q >= 0);
-    switch (cfg->vbr) {
-    case vbr_mt:
-    case vbr_rh:
-    case vbr_mtrh:
-        {
-            /*numbers are a bit strange, but they determine the lowpass value */
-            FLOAT const cmp[] = { 5.7, 6.5, 7.3, 8.2, 10, 11.9, 13, 14, 15, 16.5 };
-            gfp->compression_ratio = cmp[gfp->VBR_q];
-        }
-        break;
-    case vbr_abr:
-        gfp->compression_ratio =
-            cfg->samplerate_out * 16 * cfg->channels_out / (1.e3 * gfp->VBR_mean_bitrate_kbps);
-        break;
-    default:
-        if (gfp->brate > 0)
-            gfp->compression_ratio = cfg->samplerate_out * 16 * cfg->channels_out / (1.e3 * gfp->brate);
-        break;
-    }
-
+    guess_compression_ratio(gfp);
 
     /* mode = -1 (not set by user) or
      * mode = MONO (because of only 1 input channel).
@@ -1470,120 +1671,9 @@ init_params(lame_global_flags * gfp)
     /* initialize internal qval settings */
     lame_init_qval(gfp);
 
+    set_psychoacoustic_config(gfp);
 
-    /*  automatic ATH adjustment on
-     */
-    if (gfp->athaa_type < 0)
-        gfp->athaa_type = 3;
-    gfc->ATH->use_adjust = gfp->athaa_type;
-
-
-    /* initialize internal adaptive ATH settings  -jd */
-    gfc->ATH->aa_sensitivity_p = pow(10.0, gfp->athaa_sensitivity / -10.0);
-
-
-    if (gfp->short_blocks == short_block_not_set) {
-        gfp->short_blocks = short_block_allowed;
-    }
-
-    /*Note Jan/2003: Many hardware decoders cannot handle short blocks in regular
-       stereo mode unless they are coupled (same type in both channels)
-       it is a rare event (1 frame per min. or so) that LAME would use
-       uncoupled short blocks, so lets turn them off until we decide
-       how to handle this.  No other encoders allow uncoupled short blocks,
-       even though it is in the standard.  */
-    /* rh 20040217: coupling makes no sense for mono and dual-mono streams
-     */
-    if (gfp->short_blocks == short_block_allowed
-        && (cfg->mode == JOINT_STEREO || cfg->mode == STEREO)) {
-        gfp->short_blocks = short_block_coupled;
-    }
-
-    cfg->short_blocks = gfp->short_blocks;
-
-
-    if (lame_get_quant_comp(gfp) < 0)
-        (void) lame_set_quant_comp(gfp, 1);
-    if (lame_get_quant_comp_short(gfp) < 0)
-        (void) lame_set_quant_comp_short(gfp, 0);
-
-    if (lame_get_msfix(gfp) < 0)
-        lame_set_msfix(gfp, 0);
-
-    /* select psychoacoustic model */
-    (void) lame_set_exp_nspsytune(gfp, lame_get_exp_nspsytune(gfp) | 1);
-
-    if (gfp->ATHtype < 0)
-        gfp->ATHtype = 4;
-
-    if (gfp->ATHcurve < 0)
-        gfp->ATHcurve = 4;
-
-    if (gfp->interChRatio < 0)
-        gfp->interChRatio = 0;
-
-    if (gfp->useTemporal < 0)
-        gfp->useTemporal = 1; /* on by default */
-
-
-    cfg->interChRatio = gfp->interChRatio;
-    cfg->msfix = gfp->msfix;
-    cfg->ATH_offset_db = 0-gfp->ATH_lower_db;
-    cfg->ATH_offset_factor = powf(10.f, cfg->ATH_offset_db * 0.1f);
-    cfg->ATHcurve = gfp->ATHcurve;
-    cfg->ATHtype = gfp->ATHtype;
-    cfg->ATHonly = gfp->ATHonly;
-    cfg->ATHshort = gfp->ATHshort;
-    cfg->noATH = gfp->noATH;
-
-    cfg->quant_comp = gfp->quant_comp;
-    cfg->quant_comp_short = gfp->quant_comp_short;
-
-    cfg->use_temporal_masking_effect = gfp->useTemporal;
-    if (cfg->mode == JOINT_STEREO) {
-        cfg->use_safe_joint_stereo = gfp->exp_nspsytune & 2;
-    }
-    else {
-        cfg->use_safe_joint_stereo = 0;
-    }
-    {
-        cfg->adjust_bass_db = nspsytune_db(gfp->exp_nspsytune, 2);
-        cfg->adjust_alto_db = nspsytune_db(gfp->exp_nspsytune, 8);
-        cfg->adjust_treble_db = nspsytune_db(gfp->exp_nspsytune, 14);
-        /*  to be compatible with Naoki's original code, the next 6 bits
-         *  define only the amount of changing treble for sfb21 */
-        cfg->adjust_sfb21_db = nspsytune_db(gfp->exp_nspsytune, 20) + cfg->adjust_treble_db;
-    }
-
-    /* Setting up the PCM input data transform matrix, to apply 
-     * user defined re-scaling, and or two-to-one channel downmix.
-     */
-    {
-        FLOAT   m[2][2] = { {1.0f, 0.0f}, {0.0f, 1.0f} };
-
-        /* user selected scaling of the samples */
-        m[0][0] *= gfp->scale;
-        m[0][1] *= gfp->scale;
-        m[1][0] *= gfp->scale;
-        m[1][1] *= gfp->scale;
-        /* user selected scaling of the channel 0 (left) samples */
-        m[0][0] *= gfp->scale_left;
-        m[0][1] *= gfp->scale_left;
-        /* user selected scaling of the channel 1 (right) samples */
-        m[1][0] *= gfp->scale_right;
-        m[1][1] *= gfp->scale_right;
-        /* Downsample to Mono if 2 channels in and 1 channel out */
-        if (cfg->channels_in == 2 && cfg->channels_out == 1) {
-            m[0][0] = 0.5f * (m[0][0] + m[1][0]);
-            m[0][1] = 0.5f * (m[0][1] + m[1][1]);
-            m[1][0] = 0;
-            m[1][1] = 0;
-        }
-        cfg->pcm_transform[0][0] = m[0][0];
-        cfg->pcm_transform[0][1] = m[0][1];
-        cfg->pcm_transform[1][0] = m[1][0];
-        cfg->pcm_transform[1][1] = m[1][1];
-    }
+    set_pcm_transform(gfp);
 
     /* padding method as described in
      * "MPEG-Layer3 / Bitstream Syntax and Decoding"
