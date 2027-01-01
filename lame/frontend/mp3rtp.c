@@ -156,140 +156,31 @@ levelmessage(unsigned int maxv, int* maxx, int* tmpx)
 }
 
 
-/************************************************************************
-*
-* main
-*
-* PURPOSE:  MPEG-1,2 Layer III encoder with GPSYCHO 
-* psychoacoustic model.
-*
-************************************************************************/
-
-int
-lame_main(lame_t gf, int argc, char **argv)
+/**
+ * @internal
+ * @brief Encodes the input, sends the stream to the destination and writes it
+ *        to the output.
+ *
+ * @param gf      the encoder instance, with the options applied.
+ * @param reader  the input.
+ * @param outf    the output.
+ * @return the exit status of lame_main().
+ */
+static int
+encode_and_send(lame_t gf, audio_reader * reader, FILE * outf)
 {
     unsigned char mp3buffer[LAME_MAXMP3BUFFER];
-    char    inPath[PATH_MAX + 1];
-    char    outPath[PATH_MAX + 1];
-    char    outDir[PATH_MAX + 1];
     int     Buffer[2][FRAME_BUFFER_SAMPLES];
     float   BufferF[2][FRAME_BUFFER_SAMPLES];
     int     floats;
-
     int     maxx = 0, tmpx = 0;
-    int     ret;
     int     wavsamples;
     int     mp3bytes;
-    FILE   *outf;
-    audio_reader *reader;
-    unsigned int port = 5004;
-    unsigned int ttl = 2;
-    char    dummy;
-    int     arg = 0;
-
-    if (argc <= 2) {
-        console_printf("Encode (via LAME) to mp3 with RTP streaming of the output\n"
-                       "\n"
-                       "    mp3rtp destination [port[:ttl]] [lame encoding options] infile outfile\n"
-                       "\n"
-                       "    the destination is an IPv4 address, an IPv6 address or a host name\n"
-                       "\n"
-                       "    examples:\n"
-                       "      arecord -b 16 -s 22050 -w | ./mp3rtp 224.17.23.42 5004:2 -b 56 - /dev/null\n"
-                       "      arecord -b 16 -s 44100 -w | ./mp3rtp 10.1.1.42 -V2 -b128 -B256 - my_mp3file.mp3\n"
-                       "      arecord -b 16 -s 44100 -w | ./mp3rtp ff00::8 5004:2 -b 56 - /dev/null\n"
-                       "      arecord -b 16 -s 44100 -w | ./mp3rtp studio.example.net -b 56 - /dev/null\n"
-                       "\n");
-        return 1;
-    }
-
-    /* The destination is passed to the resolver as it stands: a name is as
-       valid here as a literal address, and deciding that is the resolver's
-       job rather than this scanner's. */
-    switch(sscanf(argv[2],"%u:%u%c", &port, &ttl, &dummy)){
-    case 1:
-    case 2:
-        arg = 1;
-        break;
-    case 3:
-        error_printf("Illegal port selector '%s', must be port[:ttl]\n", argv[2]);
-        return -1;
-    default:
-        arg = 0;
-    }
-
-    rtp_initialization();
-    if (rtp_socket(argv[1], port, ttl)) {
-        rtp_deinitialization();
-        error_printf("fatal error during initialization\n");
-        return 1;
-    }
-
-    frontend_attach_reporting(gf);
-
-    /* Remove the argumets that are rtp related, and then 
-     * parse the command line arguments, setting various flags in the
-     * struct pointed to by 'gf'.  If you want to parse your own arguments,
-     * or call libmp3lame from a program which uses a GUI to set arguments,
-     * skip this call and set the values of interest in the gf struct.  
-     * (see lame.h for documentation about these parameters)
-     */
-    {
-        int     i;
-        int     argc_mod = argc-arg-1; /* leaving out one or two arguments */
-        char**  argv_mod = calloc(argc_mod, sizeof(char*));
-        if (argv_mod == NULL) {
-            rtp_deinitialization();
-            error_printf("not enough memory\n");
-            return 1;
-        }
-        argv_mod[0] = argv[0];
-        for (i = 2+arg; i < argc; ++i) { /* leaving out argument number 1, parsed above */
-            argv_mod[i-arg-1] = argv[i];
-        }
-        ret = parse_args(gf, argc_mod, argv_mod, inPath, outPath, outDir, NULL, NULL);
-        free(argv_mod);
-        if (ret < 0) {
-            rtp_deinitialization();
-            return ret == -2 ? 0 : 1;
-        }
-    }
-
-    /* open the output file.  Filename parsed into gf.inPath */
-    if (0 == strcmp(outPath, "-")) {
-        lame_set_stream_binary_mode(outf = stdout);
-    }
-    else {
-        if ((outf = lame_fopen(outPath, "wb+")) == NULL) {
-            rtp_deinitialization();
-            error_printf("Could not create \"%s\".\n", outPath);
-            return 1;
-        }
-    }
-
-
-    /* open the wav/aiff/raw pcm or mp3 input file.  This call will
-     * open the file with name gf.inFile, try to parse the headers and
-     * set gf.samplerate, gf.num_channels, gf.num_samples.
-     * if you want to do your own file input, skip this call and set
-     * these values yourself.  
-     */
-    if ((reader = init_infile(gf, inPath)) == NULL) {
-        rtp_deinitialization();
-        fclose(outf);
-        error_printf("Can't init infile '%s'\n", inPath);
-        return 1;
-    }
-
 
     /* Now that all the options are set, lame needs to analyze them and
-     * set some more options 
+     * set some more options
      */
-    ret = frontend_init_params(gf);
-    if (ret < 0) {
-        rtp_deinitialization();
-        fclose(outf);
-        close_infile(reader);
+    if (frontend_init_params(gf) < 0) {
         error_printf("fatal error during initialization\n");
         return -1;
     }
@@ -316,9 +207,6 @@ lame_main(lame_t gf, int argc, char **argv)
         }
         if (mp3bytes < 0) {
             error_printf("Error: %s (error %d)\n", frontend_encode_error_text(mp3bytes), mp3bytes);
-            rtp_deinitialization();
-            fclose(outf);
-            close_infile(reader);
             return -1;
         }
         rtp_output(mp3buffer, mp3bytes); /* write MP3 output to RTP port */
@@ -327,9 +215,6 @@ lame_main(lame_t gf, int argc, char **argv)
     if (wavsamples < 0) {
         if (frontend_config.ui_config.silent < 10)
             error_printf("Error reading input file\n");
-        rtp_deinitialization();
-        fclose(outf);
-        close_infile(reader);
         return 1;
     }
 
@@ -337,20 +222,145 @@ lame_main(lame_t gf, int argc, char **argv)
                                  mp3buffer, sizeof(mp3buffer));
     if (mp3bytes < 0) {
         error_printf("Error: %s (error %d)\n", frontend_encode_error_text(mp3bytes), mp3bytes);
-        rtp_deinitialization();
-        fclose(outf);
-        close_infile(reader);
         return -1;
     }
     rtp_output(mp3buffer, mp3bytes); /* write MP3 output to RTP port */
     fwrite(mp3buffer, 1, mp3bytes, outf); /* write the MP3 output to file */
 
     lame_mp3_tags_fid(gf, outf); /* add VBR tags to mp3 file */
-
-    rtp_deinitialization();
-    fclose(outf);
-    close_infile(reader); /* close the sound input file */
     return 0;
+}
+
+/**
+ * @internal
+ * @brief Parses the command line, and opens and closes the files it names.
+ *
+ * @param gf           the encoder instance.
+ * @param argc         the number of command line arguments.
+ * @param argv         the command line arguments.
+ * @param destination  how many of them, after the program name, tell where to
+ *                     send the stream.
+ * @return the exit status of lame_main().
+ */
+static int
+run_command_line(lame_t gf, int argc, char **argv, int destination)
+{
+    char    inPath[PATH_MAX + 1];
+    char    outPath[PATH_MAX + 1];
+    char    outDir[PATH_MAX + 1];
+    int     ret;
+    int     i;
+    int     argc_mod = argc - destination;
+    char  **argv_mod;
+    FILE   *outf;
+    audio_reader *reader;
+
+    /* Remove the arguments that are rtp related, and then
+     * parse the command line arguments, setting various flags in the
+     * struct pointed to by 'gf'.  If you want to parse your own arguments,
+     * or call libmp3lame from a program which uses a GUI to set arguments,
+     * skip this call and set the values of interest in the gf struct.
+     * (see lame.h for documentation about these parameters)
+     */
+    argv_mod = calloc(argc_mod, sizeof(char*));
+    if (argv_mod == NULL) {
+        error_printf("not enough memory\n");
+        return 1;
+    }
+    argv_mod[0] = argv[0];
+    for (i = 1; i < argc_mod; ++i) {
+        argv_mod[i] = argv[i + destination];
+    }
+    ret = parse_args(gf, argc_mod, argv_mod, inPath, outPath, outDir, NULL, NULL);
+    free(argv_mod);
+    if (ret < 0) {
+        return ret == -2 ? 0 : 1;
+    }
+
+    /* open the output file.  Filename parsed into outPath */
+    if ((outf = init_outfile(outPath, 0)) == NULL) {
+        error_printf("Could not create \"%s\".\n", outPath);
+        return 1;
+    }
+
+    /* open the wav/aiff/raw pcm or mp3 input file.  This call will
+     * open the file with name gf.inFile, try to parse the headers and
+     * set gf.samplerate, gf.num_channels, gf.num_samples.
+     * if you want to do your own file input, skip this call and set
+     * these values yourself.
+     */
+    if ((reader = init_infile(gf, inPath)) == NULL) {
+        error_printf("Can't init infile '%s'\n", inPath);
+        ret = 1;
+    }
+    else {
+        ret = encode_and_send(gf, reader, outf);
+        close_infile(reader);
+    }
+    fclose(outf);
+    return ret;
+}
+
+/************************************************************************
+*
+* main
+*
+* PURPOSE:  MPEG-1,2 Layer III encoder with GPSYCHO
+* psychoacoustic model.
+*
+************************************************************************/
+
+int
+lame_main(lame_t gf, int argc, char **argv)
+{
+    unsigned int port = 5004;
+    unsigned int ttl = 2;
+    char    dummy;
+    int     destination = 1;
+    int     ret;
+
+    if (argc <= 2) {
+        console_printf("Encode (via LAME) to mp3 with RTP streaming of the output\n"
+                       "\n"
+                       "    mp3rtp destination [port[:ttl]] [lame encoding options] infile outfile\n"
+                       "\n"
+                       "    the destination is an IPv4 address, an IPv6 address or a host name\n"
+                       "\n"
+                       "    examples:\n"
+                       "      arecord -b 16 -s 22050 -w | ./mp3rtp 224.17.23.42 5004:2 -b 56 - /dev/null\n"
+                       "      arecord -b 16 -s 44100 -w | ./mp3rtp 10.1.1.42 -V2 -b128 -B256 - my_mp3file.mp3\n"
+                       "      arecord -b 16 -s 44100 -w | ./mp3rtp ff00::8 5004:2 -b 56 - /dev/null\n"
+                       "      arecord -b 16 -s 44100 -w | ./mp3rtp studio.example.net -b 56 - /dev/null\n"
+                       "\n");
+        return 1;
+    }
+
+    /* The destination is passed to the resolver as it stands: a name is as
+       valid here as a literal address, and deciding that is the resolver's
+       job rather than this scanner's. */
+    switch(sscanf(argv[2],"%u:%u%c", &port, &ttl, &dummy)){
+    case 1:
+    case 2:
+        destination = 2;
+        break;
+    case 3:
+        error_printf("Illegal port selector '%s', must be port[:ttl]\n", argv[2]);
+        return -1;
+    default:
+        destination = 1;
+    }
+
+    rtp_initialization();
+    if (rtp_socket(argv[1], port, ttl)) {
+        error_printf("fatal error during initialization\n");
+        ret = 1;
+    }
+    else {
+        frontend_attach_reporting(gf);
+        ret = run_command_line(gf, argc, argv, destination);
+    }
+    rtp_deinitialization();
+    return ret;
 }
 
 /* end of mp3rtp.c */
