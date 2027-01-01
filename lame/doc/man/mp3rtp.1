@@ -12,6 +12,8 @@ It is meant for streaming a live or recorded source, for example a sound card,
 to one listener or, using a multicast address, to several at once.
 The encoded stream is written to <outfile> as well, so the broadcast and the
 file are produced in one pass.
+If <outfile> cannot be written, for example on a full disk, mp3rtp prints an
+error, keeps sending the stream, and exits with an error at the end.
 .PP
 Both file operands are mandatory.
 To read from stdin, use "\-" for <infile>.

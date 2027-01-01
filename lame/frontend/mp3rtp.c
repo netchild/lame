@@ -158,6 +158,29 @@ levelmessage(unsigned int maxv, int* maxx, int* tmpx)
 
 /**
  * @internal
+ * @brief Sends a part of the stream to the destination and writes it to the
+ *        output.
+ *
+ * After a failed write the output gets nothing more; the sending goes on.
+ *
+ * @param mp3buffer  the part of the stream.
+ * @param mp3bytes   its size in bytes.
+ * @param outf       the output.
+ * @param write_ok   1 while every write has succeeded. Set to 0, with a
+ *                   message, when this one fails.
+ */
+static void
+send_and_write(unsigned char const *mp3buffer, int mp3bytes, FILE * outf, int *write_ok)
+{
+    rtp_output(mp3buffer, mp3bytes);
+    if (*write_ok && (int) fwrite(mp3buffer, 1, mp3bytes, outf) != mp3bytes) {
+        error_printf("Error writing mp3 output\n");
+        *write_ok = 0;
+    }
+}
+
+/**
+ * @internal
  * @brief Encodes the input, sends the stream to the destination and writes it
  *        to the output.
  *
@@ -176,6 +199,7 @@ encode_and_send(lame_t gf, audio_reader * reader, FILE * outf)
     int     maxx = 0, tmpx = 0;
     int     wavsamples;
     int     mp3bytes;
+    int     write_ok = 1;
 
     /* Now that all the options are set, lame needs to analyze them and
      * set some more options
@@ -209,8 +233,7 @@ encode_and_send(lame_t gf, audio_reader * reader, FILE * outf)
             error_printf("Error: %s (error %d)\n", frontend_encode_error_text(mp3bytes), mp3bytes);
             return -1;
         }
-        rtp_output(mp3buffer, mp3bytes); /* write MP3 output to RTP port */
-        fwrite(mp3buffer, 1, mp3bytes, outf); /* write the MP3 output to file */
+        send_and_write(mp3buffer, mp3bytes, outf, &write_ok);
     }
     if (wavsamples < 0) {
         if (frontend_config.ui_config.silent < 10)
@@ -224,8 +247,9 @@ encode_and_send(lame_t gf, audio_reader * reader, FILE * outf)
         error_printf("Error: %s (error %d)\n", frontend_encode_error_text(mp3bytes), mp3bytes);
         return -1;
     }
-    rtp_output(mp3buffer, mp3bytes); /* write MP3 output to RTP port */
-    fwrite(mp3buffer, 1, mp3bytes, outf); /* write the MP3 output to file */
+    send_and_write(mp3buffer, mp3bytes, outf, &write_ok);
+    if (!write_ok)
+        return 1;
 
     lame_mp3_tags_fid(gf, outf); /* add VBR tags to mp3 file */
     return 0;
@@ -297,7 +321,10 @@ run_command_line(lame_t gf, int argc, char **argv, int destination)
         ret = encode_and_send(gf, reader, outf);
         close_infile(reader);
     }
-    fclose(outf);
+    if (close_output(outf) != 0 && ret == 0) {
+        error_printf("Error writing mp3 output\n");
+        ret = 1;
+    }
     return ret;
 }
 

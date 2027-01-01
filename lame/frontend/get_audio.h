@@ -75,6 +75,7 @@ unsigned char *getOldTag(audio_reader const * reader);
 #define WAV_DATA_SIZE_MAX 0xFFFFFFD0u
 
 FILE   *init_outfile(char const *outPath, int decode);
+int     close_output(FILE * outf);
 unsigned int wav_data_size(double frames, int bytes_per_frame);
 int     WriteWaveHeader(FILE * const fp, unsigned int pcmbytes, int freq, int channels, int bits);
 int     put_audio16(FILE* outf, short Buffer[2][FRAME_BUFFER_SAMPLES], int iread, int nch);

@@ -948,6 +948,10 @@
 			    <li><i>mp3rtp</i> stops with an error when an option
 			        value is rejected or the input cannot be read. Its
 			        <i>--help</i> exits with status 0.</li>
+			    <li><i>mp3rtp</i> prints an error when its output file
+			        cannot be written, for example on a full disk. It
+			        keeps sending the stream, and exits with an error at
+			        the end.</li>
 			    <li>The <i>mp3x</i> frame analyzer has been migrated from
 			        GTK&nbsp;1.2 to GTK&nbsp;4 (4.10 or later). It keeps
 			        all existing features and gains opening and replacing a

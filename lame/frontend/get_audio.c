@@ -755,6 +755,25 @@ init_outfile(char const *outPath, LAME_UNUSED int decode)
     return outf;
 }
 
+/**
+ * @internal
+ * @brief Closes the output, a file or standard output, and tells whether
+ *        everything written to it arrived.
+ *
+ * A write that fails only when the last buffered bytes leave, at a seek or at
+ * the close, shows here.
+ *
+ * @param outf  the output.
+ * @return 0 if the output had no write error and closed, else -1.
+ */
+int
+close_output(FILE * outf)
+{
+    int const write_error = ferror(outf);
+
+    return fclose(outf) != 0 || write_error ? -1 : 0;
+}
+
 
 static void
 setSkipStartAndEnd(audio_reader * reader, lame_t gfp, int enc_delay, int enc_padding)

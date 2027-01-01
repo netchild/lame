@@ -1,10 +1,11 @@
 #!/bin/sh
-# Checks the exit status of mp3rtp on an option error and on a read error.
+# Checks the exit status of mp3rtp on an option error, on a read error and on
+# a write error.
 #
 # mp3rtp must stop with a non-zero exit status when an option value is
-# refused, and when the input fails to decode part-way through. --help must
-# exit 0. The packets go to the loopback address; nothing needs to receive
-# them.
+# refused, when the input fails to decode part-way through, and when the
+# output cannot be written. --help must exit 0. The packets go to the loopback
+# address; nothing needs to receive them.
 #
 # Two controls make the result meaningful. A clean input must exit 0, so a
 # build in which everything fails cannot pass. An input that does not exist
@@ -98,6 +99,41 @@ else
     else
         bad "a failed read exited 0"
     fi
+fi
+
+# the subject: an output that cannot be written
+if test -c /dev/full; then
+    # a stream of many blocks: the writes fail while it is sent
+    run --quiet "$WAV" /dev/full
+    if test "$status" -ne 0; then
+        ok "a failed write exits non-zero ($status)"
+    else
+        bad "a failed write exited 0"
+    fi
+    if test "$(grep -c 'Error writing mp3 output' "$WORK/err.txt")" -eq 1; then
+        ok "a failed write prints one message"
+    else
+        bad "a failed write does not print one message:
+$(cat "$WORK/err.txt")"
+    fi
+    # a stream that fits into the output buffer: only the close fails
+    dd if="$WAV" of="$WORK/short.wav" bs=1024 count=8 2>/dev/null \
+        || die "cannot make a short input"
+    run --quiet -t "$WORK/short.wav" "$WORK/short.mp3"
+    size=$(wc -c < "$WORK/short.mp3" | tr -d ' ')
+    if test "$status" -ne 0 || test "$size" -eq 0 || test "$size" -ge 4096; then
+        bad "control: the short input gives $size bytes and exit status $status,
+      so it does not test the close"
+    fi
+    run --quiet -t "$WORK/short.wav" /dev/full
+    if test "$status" -ne 0; then
+        ok "a write that fails at the close exits non-zero ($status)"
+    else
+        bad "a write that fails at the close exited 0"
+    fi
+else
+    echo "NOTE  no /dev/full here, so there is no output that fails to write.
+      The write error arm does not run."
 fi
 
 exit $rc
