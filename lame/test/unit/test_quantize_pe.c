@@ -22,6 +22,7 @@
 #include <stdarg.h>
 #include <stddef.h>
 #include <setjmp.h>
+#include <float.h>
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
@@ -100,6 +101,20 @@ test_on_pe_extreme_entropy(LAME_UNUSED void **state)
 }
 
 /**
+ * @brief Asserts that two factors are equal up to the rounding of a float.
+ *
+ * In an x87 build one of the two can have more digits than a float keeps.
+ *
+ * @param got   the factor of the encoder.
+ * @param want  the factor that the test calculated.
+ */
+static void
+assert_factor(FLOAT got, FLOAT want)
+{
+    assert_true(fabs(got - want) <= FLT_EPSILON * want);
+}
+
+/**
  * @brief Checks that a session applies its masking adjustment from the first
  *        frame on.
  *
@@ -138,11 +153,11 @@ test_masking_adjustment_before_the_first_frame(LAME_UNUSED void **state)
         if (modes[k] == vbr_off || modes[k] == vbr_abr) {
             assert_true(factor_l < 1);
         }
-        assert_true(gfc->sv_qnt.masking_lower_l == factor_l);
-        assert_true(gfc->sv_qnt.masking_lower_s == factor_s);
+        assert_factor(gfc->sv_qnt.masking_lower_l, factor_l);
+        assert_factor(gfc->sv_qnt.masking_lower_s, factor_s);
         assert_true(lame_encode_buffer(gf, pcm, pcm, (int) dimension_of(pcm), mp3buf, (int) sizeof mp3buf) > 0);
-        assert_true(gfc->sv_qnt.masking_lower_l == factor_l);
-        assert_true(gfc->sv_qnt.masking_lower_s == factor_s);
+        assert_factor(gfc->sv_qnt.masking_lower_l, factor_l);
+        assert_factor(gfc->sv_qnt.masking_lower_s, factor_s);
         lame_close(gf);
     }
 }
